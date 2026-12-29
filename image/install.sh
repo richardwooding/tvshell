@@ -113,4 +113,14 @@ for unit in NetworkManager-wait-online.service ModemManager.service \
   systemctl mask "$unit" 2>/dev/null || true
 done
 
+# cloud-init sets the Pi up on its first boot after Raspberry Pi Imager
+# (user, Wi-Fi, SSH keys, Raspberry Pi Connect sign-in), then only costs
+# ~2 s on every boot. Turn it off once that first boot has finished.
+# Re-flashing the card brings it back for the next first boot.
+# TVSHELL_KEEP_CLOUD_INIT=1 leaves it on.
+if [ -d /etc/cloud ] && [ -e /var/lib/cloud/instance/boot-finished ] && [ "${TVSHELL_KEEP_CLOUD_INIT:-}" != 1 ]; then
+  touch /etc/cloud/cloud-init.disabled
+  echo "    cloud-init: off (first-boot setup is done)"
+fi
+
 echo "==> Done. Reboot to start tvshell."

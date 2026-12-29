@@ -22,8 +22,21 @@ by GoReleaser from `files/` and `scripts/`) installs:
 - Masked services: `NetworkManager-wait-online`, ModemManager, the apt and
   man-db timers, swap, the EEPROM update check and triggerhappy. Bluetooth
   stays on for wireless gamepads.
-- tvshelld has no network dependency, the UI is embedded in the binary, and
-  the kiosk waits at most 5 s for the daemon (usually under 100 ms).
+- cloud-init is turned off once its first-boot setup has finished (user,
+  Wi-Fi, SSH keys and Raspberry Pi Connect from Raspberry Pi Imager); it
+  cost ~2 s on every boot. `TVSHELL_KEEP_CLOUD_INIT=1` leaves it on.
+- tvshelld and the kiosk have no network dependency, the UI is embedded in
+  the binary, and the kiosk waits at most 5 s for the daemon (usually under
+  100 ms).
+
+### Where boot time goes (Pi 4, SD card)
+
+About 7 s for Linux and the system, then ~10 s for Chromium's first start
+and ~3–6 s for the home screen: about 25 s from kernel start. Chromium's
+start is reading ~300 MB from the SD card, which the Pi 4's card slot can't
+do much faster (a warm restart takes 3 s). Booting from a USB 3 SSD is the
+way to cut it substantially. With HDMI-CEC the Pi usually stays on, so a
+full boot is rare.
 
 ## Picture size and overscan
 

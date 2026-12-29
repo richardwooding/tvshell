@@ -1,0 +1,236 @@
+// End-to-end: a real tvshelld attached (browser.mode=connect, like the
+// kiosk) to a real Chromium, with Playwright observing the shell. This
+// exercises remote action -> router -> CDP key injection -> shell focus, the
+// admin API -> WebSocket -> live shell update path, and widget installation
+// from a (fake) GitHub release into a sandboxed iframe.
+
+import { chromium, expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const repo = resolve(import.meta.dirname, "../..");
+const DAEMON = "http://127.0.0.1:8098";
+const CDP_PORT = 9333;
+
+let tmp: string;
+let daemon: ChildProcess;
+let fake: Server;
+let fakeURL: string;
+let context: BrowserContext;
+let shell: Page;
+let daemonLog = "";
+const seenUserAgents: string[] = [];
+
+async function api(method: string, path: string, body?: unknown) {
+  const r = await fetch(DAEMON + path, {
+    method,
+    headers: { "Content-Type": "application/json", "X-Tvshell-Client": "e2e" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${text}`);
+  return text ? JSON.parse(text) : undefined;
+}
+
+async function waitForPage(match: (url: string) => boolean, timeout = 20_000): Promise<Page> {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const p = context.pages().find((pg) => match(pg.url()));
+    if (p) return p;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error("timed out waiting for page");
+}
+
+const focusedApp = () => shell.locator(".app-tile.focused").getAttribute("data-app");
+
+test.beforeAll(async () => {
+  tmp = mkdtempSync(join(tmpdir(), "tvshell-e2e-"));
+
+  // Widget fixture: zip examples/widget-hello and publish it on a fake GitHub.
+  const zip = join(tmp, "widget.zip");
+  execFileSync("zip", ["-q", "-j", zip, "tvshell-widget.json", "index.js"], {
+    cwd: join(repo, "examples/widget-hello"),
+  });
+  const bundle = readFileSync(zip);
+  const sum = createHash("sha256").update(bundle).digest("hex");
+
+  fake = createServer((req, res) => {
+    const url = req.url ?? "";
+    if (url.startsWith("/repos/test/hello/releases/")) {
+      res.setHeader("Content-Type", "application/json");
+      res.end(
+        JSON.stringify({
+          tag_name: "v1.0.0",
+          assets: [
+            { name: "widget.zip", browser_download_url: `${fakeURL}/dl/widget.zip` },
+            { name: "widget.zip.sha256", browser_download_url: `${fakeURL}/dl/widget.zip.sha256` },
+          ],
+        }),
+      );
+    } else if (url === "/dl/widget.zip") {
+      res.end(bundle);
+    } else if (url === "/dl/widget.zip.sha256") {
+      res.end(`${sum}  widget.zip\n`);
+    } else if (url === "/app") {
+      seenUserAgents.push(req.headers["user-agent"] ?? "");
+      res.setHeader("Content-Type", "text/html");
+      res.end("<!doctype html><title>Test app</title><h1>Test app</h1>");
+    } else {
+      res.statusCode = 404;
+      res.end();
+    }
+  });
+  await new Promise<void>((r) => fake.listen(0, "127.0.0.1", r));
+  fakeURL = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
+
+  // Chromium with a DevTools port, as the kiosk unit starts it.
+  context = await chromium.launchPersistentContext(join(tmp, "chromium"), {
+    channel: process.env.PW_CHANNEL || undefined,
+    headless: true,
+    viewport: { width: 1280, height: 720 },
+    args: [`--remote-debugging-port=${CDP_PORT}`],
+  });
+
+  // tvshelld in kiosk-like connect mode.
+  const state = join(tmp, "state");
+  mkdirSync(state, { recursive: true });
+  writeFileSync(
+    join(state, "apps.yaml"),
+    `apps:\n  - id: testapp\n    name: Test App\n    url: ${fakeURL}/app\n    userAgent: TVShellTest/1.0\n`,
+  );
+  const config = join(tmp, "config.yaml");
+  writeFileSync(
+    config,
+    [
+      `listen: 127.0.0.1:8098`,
+      `stateDir: ${state}`,
+      `browser: {mode: connect, debugURL: "http://127.0.0.1:${CDP_PORT}", maxBackgroundApps: 1}`,
+      `cec: {enabled: false}`,
+      `input: {gamepads: false, keySink: cdp}`,
+      `admin: {requirePairing: false}`,
+      `githubAPI: ${fakeURL}`,
+    ].join("\n"),
+  );
+  const bin = join(tmp, "tvshelld");
+  execFileSync("go", ["build", "-o", bin, "./cmd/tvshelld"], { cwd: repo, stdio: "inherit" });
+  daemon = spawn(bin, ["-config", config, "-v"], { stdio: ["ignore", "pipe", "pipe"] });
+  daemon.stdout?.on("data", (d) => (daemonLog += d));
+  daemon.stderr?.on("data", (d) => (daemonLog += d));
+
+  // The daemon opens the shell tab itself. A new tab starts at about:blank,
+  // so poll the URLs rather than matching the "page" event.
+  try {
+    shell = await waitForPage((u) => u.includes("/shell/"));
+    await expect(shell.locator(".app-tile").first()).toBeVisible();
+  } catch (e) {
+    console.log("tvshelld log:\n" + daemonLog);
+    throw e;
+  }
+});
+
+test.afterAll(async () => {
+  daemon?.kill("SIGTERM");
+  await context?.close();
+  fake?.close();
+});
+
+test.afterEach(async ({}, info) => {
+  if (info.status !== info.expectedStatus) console.log("tvshelld log:\n" + daemonLog);
+});
+
+test("shell renders the default layout and reports ready", async () => {
+  await expect(shell.locator("tv-clock .clock-time")).toBeVisible();
+  await expect(shell.locator(".app-tile")).toHaveCount(5); // 4 built-in + testapp
+  await expect.poll(focusedApp).toBe("youtube");
+  await expect.poll(() => daemonLog).toContain("shell ready");
+});
+
+test("remote actions reach the shell through DevTools key injection", async () => {
+  await api("POST", "/api/remote", { action: "right" });
+  await expect.poll(focusedApp).toBe("netflix");
+  await api("POST", "/api/remote", { action: "right" });
+  await expect.poll(focusedApp).toBe("disneyplus");
+});
+
+test("keyboard navigation works in the shell", async () => {
+  await shell.keyboard.press("ArrowLeft");
+  await expect.poll(focusedApp).toBe("netflix");
+  await shell.keyboard.press("ArrowLeft");
+  await expect.poll(focusedApp).toBe("youtube");
+  await shell.keyboard.press("ArrowLeft"); // edge: stays put
+  await expect.poll(focusedApp).toBe("youtube");
+});
+
+test("a layout saved by the editor appears on the TV without reload", async () => {
+  const layout = await api("GET", "/api/layout");
+  await expect(shell.locator(".clock-date")).toBeVisible();
+  layout.pages[0].widgets.find((w: { id: string }) => w.id === "clock").settings = { showDate: false };
+  await api("PUT", "/api/layout", layout);
+  await expect(shell.locator(".clock-date")).toHaveCount(0);
+});
+
+test("a widget installs from a GitHub release and runs sandboxed", async () => {
+  const installed = await api("POST", "/api/widgets", { ref: "test/hello@v1.0.0" });
+  expect(installed.manifest.id).toBe("io.github.richardwooding.hello");
+
+  const layout = await api("GET", "/api/layout");
+  layout.pages[0].widgets.push({
+    id: "hello",
+    widget: "io.github.richardwooding.hello",
+    x: 10,
+    y: 1,
+    w: 6,
+    h: 3,
+    settings: { greeting: "Howzit" },
+  });
+  await api("PUT", "/api/layout", layout);
+
+  const frame = shell.frameLocator("tv-widget-frame iframe");
+  await expect(frame.locator(".greeting")).toHaveText("Howzit from a widget");
+
+  // The widget's frame must not be same-origin with the shell.
+  const sandbox = await shell.locator("tv-widget-frame iframe").getAttribute("sandbox");
+  expect(sandbox).toBe("allow-scripts");
+
+  // Focus it from the app row, enter it, and send it a key.
+  await expect.poll(focusedApp).toBe("youtube");
+  await api("POST", "/api/remote", { action: "up" });
+  await expect(shell.locator("tv-widget-frame.focused")).toHaveCount(1);
+  await api("POST", "/api/remote", { action: "ok" });
+  await expect(frame.locator(".status")).toHaveText(/Interacting/);
+  await api("POST", "/api/remote", { action: "down" });
+  await expect(frame.locator(".key")).toHaveText("Last key: ArrowDown");
+  // Keys went to the widget, not the shell's focus.
+  await expect(shell.locator("tv-widget-frame.focused")).toHaveCount(1);
+  await api("POST", "/api/remote", { action: "back" });
+  await expect(frame.locator(".status")).toHaveText("Press OK to interact");
+  // Down from the widget lands on whichever app tile sits beneath it.
+  await api("POST", "/api/remote", { action: "down" });
+  await expect(shell.locator("tv-widget-frame.focused")).toHaveCount(0);
+  await expect(shell.locator(".app-tile.focused")).toHaveCount(1);
+});
+
+test("apps launch in their own tab with their user agent, and Home returns", async () => {
+  await api("POST", "/api/apps/testapp/launch");
+  const app = await waitForPage((u) => u.endsWith("/app"));
+  await expect(app.locator("h1")).toHaveText("Test app");
+  expect(seenUserAgents).toContain("TVShellTest/1.0");
+  expect((await api("GET", "/api/info")).foreground).toBe("testapp");
+
+  await api("POST", "/api/remote", { action: "home" });
+  await expect.poll(async () => (await api("GET", "/api/info")).foreground).toBe("");
+});
+
+test("the admin editor loads and shows the layout", async () => {
+  const admin = await context.newPage();
+  await admin.goto(`${DAEMON}/admin/`);
+  await expect(admin.getByRole("button", { name: "Layout" })).toBeVisible();
+  await expect(admin.locator(".canvas .box")).toHaveCount(3); // clock, apps, hello
+  await admin.close();
+});

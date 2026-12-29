@@ -1,0 +1,10 @@
+/bin/
+/dist/
+/.tvshell-dev/
+internal/webui/dist/*
+!internal/webui/dist/.gitkeep
+node_modules/
+web/widget-sdk/dist/
+web/e2e/test-results/
+web/e2e/playwright-report/
+.DS_Store

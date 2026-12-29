@@ -1,0 +1,92 @@
+# tvshell
+
+A fast-booting TV home screen for single-board computers, starting with the
+Raspberry Pi 4.
+
+- **Remote first.** Your TV's own remote drives everything over HDMI-CEC
+  (a pure-Go driver for the Linux CEC framework, with no libcec). Gamepads
+  (Xbox, PlayStation, 8BitDo) and keyboards work too.
+- **Streaming apps.** YouTube (the TV interface), Netflix, Disney+ and Prime
+  Video run in Chromium with Widevine. Remote keys are translated for each app.
+- **Widgets.** Widgets live in their own GitHub repos and install from a
+  release. Each one runs in a sandboxed iframe and can only reach the hosts it
+  declares.
+- **Wallpapers.** Colour, picture, slideshow, H.264 video loop, or a live
+  GLSL shader. Live wallpapers pause while an app is showing.
+- **Edit from your phone or laptop.** Open `http://tvshell.local/admin/`,
+  pair with a PIN shown on the TV, then drag widgets around. The TV updates
+  as soon as you save.
+
+```
+TV remote ──CEC──┐
+Gamepad ──evdev──┤                tvshelld (Go, one static binary)
+Keyboard ────────┼──► action router ──► key injection (DevTools or uinput) ──► Chromium tab in front
+                 │    app manager: shell tab ⇄ YouTube / Netflix / Disney+ / Prime tabs
+                 │    layout, widgets, wallpapers ── HTTP :80 /shell /admin /api /ws
+systemd ──► cage ──► chromium --kiosk http://localhost/shell/
+```
+
+See [docs/architecture.md](docs/architecture.md) for how the pieces fit together.
+
+## Install on a Raspberry Pi
+
+1. Flash **Raspberry Pi OS Lite (64-bit)** with Raspberry Pi Imager and set
+   up Wi-Fi/SSH in the imager.
+2. On the Pi:
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/richardwooding/tvshell/main/image/install.sh | sudo sh
+   sudo reboot
+   ```
+3. On a phone or laptop on the same network, open `http://tvshell.local/admin/`.
+
+The installer adds Chromium, Widevine, cage and the `tvshell` package, sets
+the hostname to `tvshell`, and tunes the boot. Configuration lives in
+`/etc/tvshell/config.yaml` and state in `/var/lib/tvshell`.
+[image/README.md](image/README.md) covers boot tuning and how to measure it.
+
+## Remote, gamepad and keyboard
+
+| Action | TV remote | Gamepad | Keyboard |
+| --- | --- | --- | --- |
+| Move | arrows | D-pad / left stick | arrows |
+| Select | OK | A / Cross | Enter |
+| Back | Back / Exit | B / Circle | Esc |
+| Home (from any app) | Home, or hold Back | Guide / PS | Home key, or hold Esc |
+| Next / previous page | ⏭ / ⏮ | RB / LB | PgDn / PgUp |
+| Menu | Menu | Start | Context-menu key |
+
+Holding a direction repeats it. The remote also works inside the streaming
+apps. Home and Power are handled by tvshell itself and never reach the apps.
+
+## Develop
+
+You need Go 1.25+, Node 24+ and pnpm.
+
+```sh
+make dev        # builds everything, opens a Chrome window with the shell
+                # admin editor: http://127.0.0.1:8080/admin/
+make test       # Go (with -race) and web unit tests
+make e2e        # real tvshelld + Chromium + Playwright (PW_CHANNEL=chrome to use installed Chrome)
+make pi         # static linux/arm64 binary
+make snapshot   # .deb packages via GoReleaser
+```
+
+For UI work with hot reload, keep `bin/tvshelld --dev` running and run
+`pnpm dev` in `web/shell` or `web/admin`. Vite proxies the API to the daemon.
+
+## Widgets
+
+Start from [examples/widget-template](examples/widget-template), which is
+meant to become its own repo. The manifest, sandbox and SDK are described in
+[docs/widgets.md](docs/widgets.md).
+
+## Status
+
+This is an early project. The CEC, uinput and evdev code is unit tested with
+recorded frames and fakes, but has not yet been tried on real hardware;
+[docs/hardware-spike.md](docs/hardware-spike.md) is the checklist for that.
+Background music is planned (see [docs/roadmap.md](docs/roadmap.md)).
+
+## License
+
+MIT

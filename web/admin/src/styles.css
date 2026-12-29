@@ -1,0 +1,349 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f9;
+  --fg: #1b1f27;
+  --muted: #6b7280;
+  --card: #fff;
+  --line: #e3e6eb;
+  --accent: #3b6ff5;
+  --danger: #d23b3b;
+  --radius: 8px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12151b;
+    --fg: #e7e9ee;
+    --muted: #8b93a1;
+    --card: #1b2029;
+    --line: #2b313c;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 10px 20px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  flex-wrap: wrap;
+}
+main,
+.pad {
+  padding: 20px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+section {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 20px;
+  margin-bottom: 16px;
+}
+h3 {
+  margin-top: 0;
+}
+.muted {
+  color: var(--muted);
+}
+code {
+  font-size: 0.9em;
+}
+button {
+  font: inherit;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #fff;
+  padding: 6px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button.ghost,
+button.tab {
+  background: transparent;
+  color: var(--fg);
+  border-color: var(--line);
+}
+button.tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+button.tab.on {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+button.danger {
+  background: transparent;
+  color: var(--danger);
+  border-color: var(--danger);
+}
+button.link {
+  background: none;
+  border: 0;
+  color: var(--danger);
+  padding: 0 4px;
+}
+input,
+select,
+textarea {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+}
+textarea {
+  width: 100%;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 13px;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+label.check {
+  flex-direction: row;
+  align-items: center;
+}
+label.small {
+  width: 70px;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.row input {
+  flex: 1;
+}
+.toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.banner {
+  max-width: 1400px;
+  margin: 12px auto 0;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+}
+.banner.error {
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  color: var(--danger);
+}
+.banner.ok {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.errors {
+  color: var(--danger);
+  font-size: 0.9em;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+td,
+th {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+td.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Pairing */
+.pair {
+  max-width: 520px;
+  margin: 60px auto;
+  text-align: center;
+}
+.pair form {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 16px;
+}
+.pair input {
+  font-size: 1.6em;
+  width: 8ch;
+  text-align: center;
+  letter-spacing: 0.2em;
+}
+
+/* Layout editor */
+.pages {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.spacer {
+  flex: 1;
+}
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+}
+@media (max-width: 900px) {
+  .editor {
+    grid-template-columns: 1fr;
+  }
+}
+.canvas {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background-color: #0b1020;
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 8%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 8%) 1px, transparent 1px);
+  background-size: calc(100% / var(--cols)) calc(100% / var(--rows));
+  border-radius: var(--radius);
+  touch-action: none;
+  overflow: hidden;
+}
+.box {
+  position: absolute;
+  background: rgb(79 140 255 / 30%);
+  border: 1px solid rgb(79 140 255 / 80%);
+  border-radius: 6px;
+  color: #fff;
+  font-size: 13px;
+  padding: 6px 8px;
+  cursor: grab;
+  user-select: none;
+}
+.box.sel {
+  border: 2px solid #fff;
+  background: rgb(79 140 255 / 45%);
+}
+.box.missing {
+  background: rgb(210 59 59 / 30%);
+  border-color: var(--danger);
+}
+.box .handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, #fff 50%);
+  border-bottom-right-radius: 5px;
+}
+.inspector {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+.palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Wallpaper library */
+.library {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+}
+.library figure {
+  margin: 0;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.library figure.sel {
+  border-color: var(--accent);
+}
+.library img,
+.library video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  cursor: pointer;
+  display: block;
+}
+.library figcaption {
+  font-size: 12px;
+  padding: 4px;
+  display: flex;
+  justify-content: space-between;
+}
+.upload input {
+  margin-top: 4px;
+}
+
+/* Apps */
+.apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+}
+.app {
+  background: var(--tile);
+  border: 0;
+  width: 180px;
+  aspect-ratio: 16 / 9;
+  font-size: 1.1em;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* Remote */
+.remote {
+  max-width: 360px;
+  margin: 0 auto;
+  text-align: center;
+}
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 72px);
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+.key {
+  height: 56px;
+  min-width: 72px;
+  font-size: 1.1em;
+}
+.key.ok {
+  border-radius: 50%;
+}
+.remote .row {
+  justify-content: center;
+}

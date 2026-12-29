@@ -1,0 +1,401 @@
+package apps
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/chromedp/cdproto/emulation"
+	"github.com/chromedp/cdproto/input"
+	"github.com/chromedp/cdproto/page"
+	"github.com/chromedp/cdproto/target"
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
+
+	"github.com/richardwooding/tvshell/internal/keys"
+)
+
+// BrowserMode selects how tvshelld gets a browser.
+type BrowserMode string
+
+const (
+	// ModeLaunch starts Chromium as a child process (development, or when
+	// tvshelld itself runs under cage).
+	ModeLaunch BrowserMode = "launch"
+	// ModeConnect attaches to an already-running Chromium started with
+	// --remote-debugging-port (the kiosk unit).
+	ModeConnect BrowserMode = "connect"
+)
+
+// BrowserOptions configure the Browser.
+type BrowserOptions struct {
+	Mode     BrowserMode
+	ShellURL string
+	// DebugURL is the DevTools HTTP endpoint for ModeConnect.
+	DebugURL string
+	// ExecPath, UserDataDir, Kiosk and WindowSize apply to ModeLaunch.
+	ExecPath    string
+	UserDataDir string
+	Kiosk       bool
+	// MaxBackgroundApps is how many app tabs stay alive behind the shell.
+	MaxBackgroundApps int
+	Log               *slog.Logger
+}
+
+type tab struct {
+	app    App
+	ctx    context.Context
+	cancel context.CancelFunc
+	used   time.Time
+}
+
+// Browser manages the shell tab and one tab per running app.
+type Browser struct {
+	opts BrowserOptions
+	log  *slog.Logger
+
+	mu         sync.Mutex
+	shellCtx   context.Context
+	tabs       map[string]*tab
+	foreground string // app id, "" for the shell
+	onChange   func(foreground string)
+}
+
+// NewBrowser returns an unstarted Browser.
+func NewBrowser(opts BrowserOptions) *Browser {
+	if opts.Log == nil {
+		opts.Log = slog.Default()
+	}
+	if opts.MaxBackgroundApps <= 0 {
+		opts.MaxBackgroundApps = 1
+	}
+	return &Browser{opts: opts, log: opts.Log, tabs: map[string]*tab{}}
+}
+
+// OnForegroundChange registers a callback for foreground switches.
+func (b *Browser) OnForegroundChange(f func(string)) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.onChange = f
+}
+
+// Start launches or connects to Chromium and opens the shell. It blocks until
+// the shell tab exists or ctx ends.
+func (b *Browser) Start(ctx context.Context) error {
+	var (
+		shellCtx context.Context
+		err      error
+	)
+	switch b.opts.Mode {
+	case ModeConnect:
+		shellCtx, err = b.connect(ctx)
+	default:
+		shellCtx, err = b.launch(ctx)
+	}
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	b.shellCtx = shellCtx
+	b.mu.Unlock()
+	return nil
+}
+
+func (b *Browser) launch(ctx context.Context) (context.Context, error) {
+	opts := []chromedp.ExecAllocatorOption{
+		chromedp.NoFirstRun,
+		chromedp.NoDefaultBrowserCheck,
+		chromedp.Flag("headless", false),
+		chromedp.Flag("autoplay-policy", "no-user-gesture-required"),
+		chromedp.Flag("disable-features", "Translate,MediaRouter"),
+		chromedp.Flag("disable-background-timer-throttling", true),
+		chromedp.Flag("noerrdialogs", true),
+	}
+	if b.opts.ExecPath != "" {
+		opts = append(opts, chromedp.ExecPath(b.opts.ExecPath))
+	}
+	if b.opts.UserDataDir != "" {
+		opts = append(opts, chromedp.UserDataDir(b.opts.UserDataDir))
+	}
+	if b.opts.Kiosk {
+		opts = append(opts, chromedp.Flag("kiosk", true))
+	} else {
+		opts = append(opts, chromedp.WindowSize(1280, 720))
+	}
+	alloc, _ := chromedp.NewExecAllocator(ctx, opts...)
+	shellCtx, _ := chromedp.NewContext(alloc)
+	if err := chromedp.Do(shellCtx, chromedp.Navigate(b.opts.ShellURL)); err != nil {
+		return nil, fmt.Errorf("launch chromium: %w", err)
+	}
+	return shellCtx, nil
+}
+
+type devtoolsTarget struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	URL  string `json:"url"`
+}
+
+func (b *Browser) connect(ctx context.Context) (context.Context, error) {
+	base := strings.TrimRight(b.opts.DebugURL, "/")
+	var targets []devtoolsTarget
+	for {
+		var err error
+		targets, err = listTargets(ctx, base)
+		if err == nil {
+			break
+		}
+		b.log.Info("waiting for chromium devtools", "url", base, "err", err)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	alloc, _ := remote.NewAllocator(ctx, base)
+	shellPrefix := strings.SplitN(b.opts.ShellURL, "#", 2)[0]
+	for _, t := range targets {
+		if t.Type == "page" && strings.HasPrefix(t.URL, shellPrefix) {
+			shellCtx, _ := chromedp.NewContext(alloc, chromedp.WithTargetID(target.ID(t.ID)))
+			if err := chromedp.Do(shellCtx); err != nil {
+				return nil, fmt.Errorf("attach shell tab: %w", err)
+			}
+			return shellCtx, nil
+		}
+	}
+	// The kiosk did not open the shell (or it was navigated away): open it.
+	shellCtx, _ := chromedp.NewContext(alloc, chromedp.WithNewWindow(false))
+	if err := chromedp.Do(shellCtx, chromedp.Navigate(b.opts.ShellURL)); err != nil {
+		return nil, fmt.Errorf("open shell tab: %w", err)
+	}
+	return shellCtx, nil
+}
+
+func listTargets(ctx context.Context, base string) ([]devtoolsTarget, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/json/list", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("devtools: %s", resp.Status)
+	}
+	var ts []devtoolsTarget
+	return ts, json.NewDecoder(resp.Body).Decode(&ts)
+}
+
+// Foreground returns the id of the app in front, or "" for the shell.
+func (b *Browser) Foreground() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.foreground
+}
+
+// ForegroundApp returns the app in front, if any.
+func (b *Browser) ForegroundApp() (App, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if t, ok := b.tabs[b.foreground]; ok {
+		return t.app, true
+	}
+	return App{}, false
+}
+
+func activate(ctx context.Context) error {
+	c := chromedp.FromContext(ctx)
+	if c == nil || c.Target == nil {
+		return errors.New("tab not started")
+	}
+	_, err := chromedp.CallBrowser(ctx, target.ActivateTarget, target.ActivateTargetParams{TargetID: c.Target.TargetID})
+	return err
+}
+
+func (b *Browser) setForeground(id string) {
+	b.mu.Lock()
+	changed := b.foreground != id
+	b.foreground = id
+	cb := b.onChange
+	b.mu.Unlock()
+	if changed && cb != nil {
+		cb(id)
+	}
+}
+
+// ShowShell brings the shell to the front and pauses media in the app that
+// was showing.
+func (b *Browser) ShowShell() error {
+	b.mu.Lock()
+	shell := b.shellCtx
+	prev := b.tabs[b.foreground]
+	b.mu.Unlock()
+	if shell == nil {
+		return errors.New("browser not started")
+	}
+	if prev != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(prev.ctx, 2*time.Second)
+			defer cancel()
+			_, _ = chromedp.Run(ctx, chromedp.Evaluate[any](`document.querySelectorAll('video,audio').forEach(m => m.pause())`))
+		}()
+	}
+	if err := activate(shell); err != nil {
+		return err
+	}
+	b.setForeground("")
+	return nil
+}
+
+// Launch brings an app to the front, opening its tab if needed.
+func (b *Browser) Launch(app App) error {
+	b.mu.Lock()
+	shell := b.shellCtx
+	t, ok := b.tabs[app.ID]
+	b.mu.Unlock()
+	if shell == nil {
+		return errors.New("browser not started")
+	}
+	if ok {
+		if err := activate(t.ctx); err == nil {
+			b.touch(app.ID)
+			b.setForeground(app.ID)
+			return nil
+		}
+		b.closeTab(app.ID) // tab died; reopen it
+	}
+
+	ctx, cancel := chromedp.NewContext(shell, chromedp.WithNewWindow(false))
+	// The first call opens the tab.
+	var err error
+	if app.UserAgent != "" {
+		_, err = chromedp.Call(ctx, emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{UserAgent: app.UserAgent})
+	} else {
+		err = chromedp.Do(ctx)
+	}
+	if err != nil {
+		cancel()
+		return fmt.Errorf("open tab for %s: %w", app.ID, err)
+	}
+	if err := activate(ctx); err != nil {
+		cancel()
+		return err
+	}
+	b.mu.Lock()
+	b.tabs[app.ID] = &tab{app: app, ctx: ctx, cancel: cancel, used: time.Now()}
+	b.mu.Unlock()
+	b.setForeground(app.ID)
+	b.evict(app.ID)
+
+	// Navigation can take a while on a Pi; don't block the caller on it.
+	go func() {
+		res, err := chromedp.Call(ctx, page.Navigate, page.NavigateParams{URL: app.URL})
+		if err == nil && res.ErrorText != "" {
+			err = errors.New(res.ErrorText)
+		}
+		if err != nil && ctx.Err() == nil {
+			b.log.Warn("app navigation failed", "app", app.ID, "err", err)
+		}
+	}()
+	return nil
+}
+
+func (b *Browser) touch(id string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if t, ok := b.tabs[id]; ok {
+		t.used = time.Now()
+	}
+}
+
+// evict closes the least recently used app tabs beyond the background limit.
+func (b *Browser) evict(keep string) {
+	b.mu.Lock()
+	var victims []string
+	for len(b.tabs) > b.opts.MaxBackgroundApps {
+		oldest := ""
+		for id, t := range b.tabs {
+			if id == keep {
+				continue
+			}
+			if oldest == "" || t.used.Before(b.tabs[oldest].used) {
+				oldest = id
+			}
+		}
+		if oldest == "" {
+			break
+		}
+		victims = append(victims, oldest)
+		t := b.tabs[oldest]
+		delete(b.tabs, oldest)
+		t.cancel()
+	}
+	b.mu.Unlock()
+	for _, v := range victims {
+		b.log.Info("closed background app", "app", v)
+	}
+}
+
+func (b *Browser) closeTab(id string) {
+	b.mu.Lock()
+	t, ok := b.tabs[id]
+	delete(b.tabs, id)
+	b.mu.Unlock()
+	if ok {
+		t.cancel()
+	}
+}
+
+// Close closes an app's tab and returns to the shell if it was in front.
+func (b *Browser) Close(id string) error {
+	front := b.Foreground() == id
+	b.closeTab(id)
+	if front {
+		return b.ShowShell()
+	}
+	return nil
+}
+
+// Tap sends a key press and release to the foreground tab.
+func (b *Browser) Tap(k keys.Key) error {
+	b.mu.Lock()
+	ctx := b.shellCtx
+	if t, ok := b.tabs[b.foreground]; ok {
+		ctx = t.ctx
+	}
+	b.mu.Unlock()
+	if ctx == nil {
+		return errors.New("browser not started")
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	ev := input.DispatchKeyEventParams{
+		Key: k.Key, Code: k.Code,
+		WindowsVirtualKeyCode: k.VK, NativeVirtualKeyCode: k.VK,
+	}
+	down := ev
+	if k.Text != "" {
+		down.Type = input.DispatchKeyEventTypeKeyDown
+		down.Text, down.UnmodifiedText = k.Text, k.Text
+	} else {
+		down.Type = input.DispatchKeyEventTypeRawKeyDown
+	}
+	up := ev
+	up.Type = input.DispatchKeyEventTypeKeyUp
+	for _, p := range []input.DispatchKeyEventParams{down, up} {
+		if _, err := chromedp.Call(ctx, input.DispatchKeyEvent, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}

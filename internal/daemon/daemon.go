@@ -1,0 +1,343 @@
+package daemon
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/richardwooding/tvshell/internal/actions"
+	"github.com/richardwooding/tvshell/internal/apps"
+	"github.com/richardwooding/tvshell/internal/input/cec"
+	"github.com/richardwooding/tvshell/internal/input/gamepad"
+	"github.com/richardwooding/tvshell/internal/input/uinput"
+	"github.com/richardwooding/tvshell/internal/keys"
+	"github.com/richardwooding/tvshell/internal/layout"
+	"github.com/richardwooding/tvshell/internal/server"
+	"github.com/richardwooding/tvshell/internal/wallpaper"
+	"github.com/richardwooding/tvshell/internal/widgets"
+)
+
+// Daemon is a running tvshelld.
+type Daemon struct {
+	cfg     Config
+	log     *slog.Logger
+	version string
+	started time.Time
+
+	router  *actions.Router
+	browser *apps.Browser
+	catalog *apps.Catalog
+	hub     *server.Hub
+	sink    keys.Sink
+	cecDev  atomic.Pointer[cec.Device]
+
+	triggers  chan actions.Trigger
+	readyOnce sync.Once
+}
+
+// New prepares a daemon.
+func New(cfg Config, version string, log *slog.Logger) *Daemon {
+	d := &Daemon{cfg: cfg, log: log, version: version, started: time.Now(), triggers: make(chan actions.Trigger, 64)}
+	d.router = actions.NewRouter(actions.DefaultRouterConfig(), func(t actions.Trigger) {
+		// Called with the router's lock held: hand off, never block.
+		select {
+		case d.triggers <- t:
+		default:
+			d.log.Warn("input: trigger dropped", "action", t.Action)
+		}
+	})
+	return d
+}
+
+// Run serves until ctx ends.
+func (d *Daemon) Run(ctx context.Context, assets fs.FS) error {
+	cfg := d.cfg
+	if err := os.MkdirAll(cfg.StateDir, 0o755); err != nil {
+		return err
+	}
+	state := func(p string) string { return filepath.Join(cfg.StateDir, p) }
+
+	store, err := layout.Open(state("layout.json"))
+	if err != nil {
+		return err
+	}
+	d.catalog, err = apps.Load(state("apps.yaml"))
+	if err != nil {
+		return err
+	}
+	reg, err := widgets.OpenRegistry(state("widgets"))
+	if err != nil {
+		return err
+	}
+	reg.Token = cfg.GitHubToken
+	if cfg.GitHubAPI != "" {
+		reg.APIBase = strings.TrimRight(cfg.GitHubAPI, "/")
+	}
+	walls, err := wallpaper.Open(state("wallpapers"), "/media/wallpapers")
+	if err != nil {
+		return err
+	}
+	pairing, err := server.NewPairing(state("sessions.json"))
+	if err != nil {
+		return err
+	}
+	d.hub = server.NewHub(d.log)
+
+	ln, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		return err
+	}
+	shellURL := "http://" + loopbackURLHost(ln.Addr()) + "/shell/"
+
+	srv := server.New(server.Options{
+		Layout: store, Apps: d.catalog, Widgets: reg, Signer: widgets.NewSigner(), Wallpapers: walls,
+		Controller: d, Hub: d.hub, Pairing: pairing, Assets: assets,
+		RequirePairing: cfg.Admin.RequirePairing, Hostnames: cfg.Admin.Hostnames,
+		Version: d.version, Log: d.log, OnReady: d.onShellReady,
+	})
+	httpSrv := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	errc := make(chan error, 4)
+
+	// Browser and key sink: set up before anything can call into them.
+	d.browser = apps.NewBrowser(apps.BrowserOptions{
+		Mode: cfg.Browser.Mode, ShellURL: shellURL, DebugURL: cfg.Browser.DebugURL,
+		ExecPath: cfg.Browser.ExecPath, UserDataDir: state("chromium"), Kiosk: cfg.Browser.Kiosk,
+		MaxBackgroundApps: cfg.Browser.MaxBackgroundApps, Log: d.log,
+	})
+	d.browser.OnForegroundChange(func(fg string) { d.hub.Broadcast("foreground", fg) })
+	d.sink = d.browser
+	if cfg.Input.KeySink == "uinput" {
+		kb, err := uinput.Open()
+		if err != nil {
+			d.log.Warn("uinput unavailable; falling back to DevTools key injection", "err", err)
+		} else {
+			defer func() { _ = kb.Close() }()
+			d.sink = kb
+		}
+	}
+
+	go func() { errc <- httpSrv.Serve(ln) }()
+	d.log.Info("http listening", "addr", ln.Addr().String(), "shell", shellURL)
+	go d.dispatch(ctx)
+
+	// Input sources.
+	if cfg.CEC.Enabled {
+		go d.runCEC(ctx)
+	}
+	if cfg.Input.Gamepads {
+		sc := &gamepad.Scanner{IgnoreNames: []string{uinput.DeviceName}, Log: d.log}
+		go sc.Run(ctx, d.router.Handle)
+	}
+
+	// Browser last: the shell needs the HTTP server up.
+	go func() {
+		if err := d.browser.Start(ctx); err != nil && ctx.Err() == nil {
+			errc <- fmt.Errorf("browser: %w", err)
+			return
+		}
+		d.log.Info("browser ready", "mode", cfg.Browser.Mode)
+	}()
+
+	select {
+	case <-ctx.Done():
+	case err := <-errc:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	return httpSrv.Shutdown(shutdownCtx)
+}
+
+// loopbackURLHost turns the listen address into a host:port the local
+// browser can use.
+func loopbackURLHost(a net.Addr) string {
+	_, port, _ := net.SplitHostPort(a.String())
+	if port == "80" {
+		return "localhost"
+	}
+	return "localhost:" + port
+}
+
+func (d *Daemon) runCEC(ctx context.Context) {
+	for ctx.Err() == nil {
+		ad, err := cec.Open(d.cfg.CEC.Device, d.cfg.CEC.OSDName)
+		if err != nil {
+			d.log.Warn("cec unavailable", "device", d.cfg.CEC.Device, "err", err)
+			if errors.Is(err, cec.ErrUnsupported) || errors.Is(err, os.ErrNotExist) {
+				return
+			}
+			sleep(ctx, 5*time.Second)
+			continue
+		}
+		events := make(chan cec.Event, 32)
+		dev := cec.NewDevice(ad, cec.Options{OSDName: d.cfg.CEC.OSDName, WakeTV: d.cfg.CEC.WakeTV}, events, d.log)
+		d.cecDev.Store(dev)
+		devCtx, cancel := context.WithCancel(ctx)
+		go func() {
+			for {
+				select {
+				case <-devCtx.Done():
+					return
+				case ev := <-events:
+					d.onCEC(ev)
+				}
+			}
+		}()
+		err = dev.Run(devCtx)
+		d.cecDev.Store(nil)
+		cancel()
+		_ = ad.Close()
+		if err != nil {
+			d.log.Warn("cec stopped; reopening", "err", err)
+			sleep(ctx, 2*time.Second)
+		}
+	}
+}
+
+func sleep(ctx context.Context, dur time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(dur):
+	}
+}
+
+func (d *Daemon) onCEC(ev cec.Event) {
+	switch ev.Kind {
+	case cec.EventKey:
+		d.router.Handle(ev.Edge)
+	case cec.EventStandby:
+		d.router.ReleaseAll()
+		if d.browser != nil && d.browser.Foreground() != "" {
+			_ = d.browser.ShowShell()
+		}
+		d.hub.Broadcast("tv", map[string]any{"standby": true})
+	case cec.EventActiveSource:
+		d.hub.Broadcast("tv", map[string]any{"active": true})
+	case cec.EventInactiveSource:
+		d.hub.Broadcast("tv", map[string]any{"active": false})
+	case cec.EventConnected, cec.EventDisconnected:
+		d.hub.Broadcast("tv", map[string]any{"connected": ev.Kind == cec.EventConnected})
+	}
+}
+
+// dispatch executes triggers in order, off the router's lock.
+func (d *Daemon) dispatch(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case t := <-d.triggers:
+			d.execute(t)
+		}
+	}
+}
+
+func (d *Daemon) execute(t actions.Trigger) {
+	switch t.Action {
+	case actions.Home:
+		if err := d.Home(); err != nil {
+			d.log.Warn("home failed", "err", err)
+		}
+		return
+	case actions.Power:
+		if dev := d.cecDev.Load(); dev != nil {
+			if dev.Active() {
+				dev.StandbyTV()
+			} else {
+				dev.OneTouchPlay()
+			}
+		}
+		return
+	}
+	var overrides map[actions.Action]string
+	if d.browser != nil {
+		if app, ok := d.browser.ForegroundApp(); ok {
+			overrides = app.Keys
+		}
+	}
+	k, ok := keys.Resolve(t.Action, overrides)
+	if !ok || d.sink == nil {
+		return
+	}
+	if err := d.sink.Tap(k); err != nil {
+		d.log.Debug("key injection failed", "key", k.Key, "err", err)
+	}
+}
+
+func (d *Daemon) onShellReady() {
+	d.readyOnce.Do(func() {
+		attrs := []any{"since_daemon_start", time.Since(d.started).Round(time.Millisecond).String()}
+		if up, ok := kernelUptime(); ok {
+			attrs = append(attrs, "since_kernel_start", up.Round(time.Millisecond).String())
+		}
+		d.log.Info("shell ready", attrs...)
+	})
+}
+
+// kernelUptime reads /proc/uptime (Linux), i.e. time since the kernel started.
+func kernelUptime() (time.Duration, bool) {
+	b, err := os.ReadFile("/proc/uptime")
+	if err != nil {
+		return 0, false
+	}
+	f := strings.Fields(string(b))
+	if len(f) == 0 {
+		return 0, false
+	}
+	secs, err := strconv.ParseFloat(f[0], 64)
+	if err != nil {
+		return 0, false
+	}
+	return time.Duration(secs * float64(time.Second)), true
+}
+
+// --- server.Controller ---
+
+// Remote injects a tap from the virtual remote.
+func (d *Daemon) Remote(a actions.Action) {
+	d.router.Handle(actions.Edge{Action: a, Pressed: true, Source: actions.SourceRemote})
+	d.router.Handle(actions.Edge{Action: a, Pressed: false, Source: actions.SourceRemote})
+}
+
+// Launch starts or resumes an app.
+func (d *Daemon) Launch(id string) error {
+	app, ok := d.catalog.Get(id)
+	if !ok {
+		return fmt.Errorf("unknown app %q", id)
+	}
+	if d.browser == nil {
+		return errors.New("browser not ready")
+	}
+	return d.browser.Launch(app)
+}
+
+// Home returns to the shell.
+func (d *Daemon) Home() error {
+	if d.browser == nil {
+		return errors.New("browser not ready")
+	}
+	err := d.browser.ShowShell()
+	d.hub.ToShell("home", nil)
+	return err
+}
+
+// Foreground returns the foreground app id ("" = shell).
+func (d *Daemon) Foreground() string {
+	if d.browser == nil {
+		return ""
+	}
+	return d.browser.Foreground()
+}

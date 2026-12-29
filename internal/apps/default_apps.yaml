@@ -1,0 +1,40 @@
+# Built-in apps. Override or extend them in /var/lib/tvshell/apps.yaml using
+# the same format; entries with the same id replace these.
+#
+# keys: per-app overrides of the action -> key mapping (see internal/keys).
+# Netflix, Disney+ and Prime Video are ordinary desktop sites, so "back" maps
+# to the browser's Back and "menu" is swallowed so it cannot open Chromium's
+# context menu. Playback needs Widevine (Raspberry Pi OS: libwidevinecdm0).
+apps:
+  - id: youtube
+    name: YouTube
+    # The leanback TV UI. It is only served to TV user agents.
+    url: https://www.youtube.com/tv
+    userAgent: "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) Version/6.0 TV Safari/537.36"
+    color: "#c4302b"
+    keys:
+      menu: ""
+
+  - id: netflix
+    name: Netflix
+    url: https://www.netflix.com/browse
+    color: "#141414"
+    keys:
+      back: BrowserBack
+      menu: ""
+
+  - id: disneyplus
+    name: Disney+
+    url: https://www.disneyplus.com/home
+    color: "#0e2a64"
+    keys:
+      back: BrowserBack
+      menu: ""
+
+  - id: primevideo
+    name: Prime Video
+    url: https://www.primevideo.com/
+    color: "#00a8e1"
+    keys:
+      back: BrowserBack
+      menu: ""

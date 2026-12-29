@@ -1,0 +1,537 @@
+import { LitElement, html, nothing } from "lit";
+import type { App, Layout, State, Wallpaper, WidgetInfo } from "../../shell/src/types";
+import { ApiError, api } from "./api";
+import { builtins, presetShaders, type Placeable } from "./builtins";
+import "./layout-editor";
+import { asObjectSchema } from "./schema";
+
+type Tab = "layout" | "wallpaper" | "widgets" | "apps" | "remote" | "device";
+
+interface WallpaperItem {
+  name: string;
+  kind: "image" | "video";
+  url: string;
+  size: number;
+}
+
+interface Info {
+  version: string;
+  hostname: string;
+  uptime: string;
+  foreground: string;
+  clients: number;
+}
+
+const REMOTE_KEYS: Record<string, string> = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  Enter: "ok",
+  Escape: "back",
+  Backspace: "back",
+  h: "home",
+  m: "menu",
+  " ": "playpause",
+};
+
+export class TvAdmin extends LitElement {
+  private tab: Tab = "layout";
+  private paired?: boolean;
+  private pinRequested = false;
+  private state?: State;
+  private draft?: Layout;
+  private dirty = false;
+  private busy = false;
+  private message = "";
+  private error = "";
+  private wallpapers: WallpaperItem[] = [];
+  private info?: Info;
+  private ws?: WebSocket;
+
+  protected createRenderRoot() {
+    return this;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    void this.start();
+    window.addEventListener("keydown", this.onRemoteKey);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener("keydown", this.onRemoteKey);
+    this.ws?.close();
+  }
+
+  private async start() {
+    const s = await api.get<{ paired: boolean }>("/api/pair/status");
+    this.paired = s.paired;
+    if (this.paired) await this.reload();
+    this.requestUpdate();
+  }
+
+  private async reload() {
+    try {
+      this.state = await api.get<State>("/api/state");
+      if (!this.dirty) this.draft = structuredClone(this.state.layout);
+      this.wallpapers = await api.get<WallpaperItem[]>("/api/wallpapers");
+      this.connectWS();
+    } catch (e) {
+      this.fail(e);
+    }
+    this.requestUpdate();
+  }
+
+  private connectWS() {
+    if (this.ws) return;
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${proto}//${location.host}/ws`);
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data) as { type: string; data?: unknown };
+      if (!this.state) return;
+      if (m.type === "layout") {
+        this.state.layout = m.data as Layout;
+        if (!this.dirty) this.draft = structuredClone(this.state.layout);
+        else this.message = "The layout was changed from another browser. Saving will report a conflict.";
+      } else if (m.type === "widgets") {
+        this.state.widgets = m.data as WidgetInfo[];
+      } else if (m.type === "foreground") {
+        this.state.foreground = m.data as string;
+      }
+      this.requestUpdate();
+    };
+    ws.onclose = () => {
+      this.ws = undefined;
+      setTimeout(() => this.paired && this.connectWS(), 3000);
+    };
+    this.ws = ws;
+  }
+
+  private fail(e: unknown) {
+    if (e instanceof ApiError && e.status === 401) {
+      this.paired = false;
+      this.error = "";
+    } else {
+      this.error = e instanceof Error ? e.message : String(e);
+    }
+    this.requestUpdate();
+  }
+
+  private async run(fn: () => Promise<void>, ok?: string) {
+    this.busy = true;
+    this.error = "";
+    this.message = "";
+    this.requestUpdate();
+    try {
+      await fn();
+      if (ok) this.message = ok;
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.busy = false;
+      this.requestUpdate();
+    }
+  }
+
+  // --- pairing ---
+
+  private async requestPIN() {
+    await this.run(async () => {
+      await api.send("POST", "/api/pair/start");
+      this.pinRequested = true;
+    });
+  }
+
+  private async confirmPIN(e: Event) {
+    e.preventDefault();
+    const pin = (this.querySelector("#pin") as HTMLInputElement).value;
+    await this.run(async () => {
+      await api.send("POST", "/api/pair/confirm", { pin });
+      this.paired = true;
+      await this.reload();
+    });
+  }
+
+  // --- layout ---
+
+  private placeables(): Placeable[] {
+    const installed: Placeable[] = (this.state?.widgets ?? []).map((w) => ({
+      id: w.id,
+      name: w.name,
+      description: w.description,
+      sizes: w.sizes,
+      settings: asObjectSchema(w.settings),
+    }));
+    return [...builtins, ...installed];
+  }
+
+  private async saveLayout() {
+    if (!this.draft) return;
+    await this.run(async () => {
+      const saved = await api.send<Layout>("PUT", "/api/layout", this.draft);
+      this.state!.layout = saved;
+      this.draft = structuredClone(saved);
+      this.dirty = false;
+    }, "Saved. The TV has been updated.");
+  }
+
+  private discard() {
+    if (!this.state) return;
+    this.draft = structuredClone(this.state.layout);
+    this.dirty = false;
+    this.requestUpdate();
+  }
+
+  private setWallpaper(patch: Partial<Wallpaper>) {
+    if (!this.draft) return;
+    this.draft.wallpaper = { ...this.draft.wallpaper, ...patch };
+    this.dirty = true;
+    this.requestUpdate();
+  }
+
+  // --- remote ---
+
+  private remote(action: string) {
+    void api.send("POST", "/api/remote", { action }).catch((e) => this.fail(e));
+  }
+
+  private onRemoteKey = (e: KeyboardEvent) => {
+    if (this.tab !== "remote" || (e.target as HTMLElement).closest("input,textarea,select")) return;
+    const a = REMOTE_KEYS[e.key];
+    if (a) {
+      e.preventDefault();
+      this.remote(a);
+    }
+  };
+
+  // --- views ---
+
+  private viewPair() {
+    return html`<section class="pair">
+      <h2>Pair this browser with your TV</h2>
+      <p>To edit the TV's home screen from this browser, show a PIN on the TV and type it here.</p>
+      <button ?disabled=${this.busy} @click=${this.requestPIN}>Show PIN on the TV</button>
+      ${this.pinRequested
+        ? html`<form @submit=${this.confirmPIN}>
+            <input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" />
+            <button ?disabled=${this.busy}>Pair</button>
+          </form>`
+        : nothing}
+    </section>`;
+  }
+
+  private viewLayout() {
+    return html`
+      <div class="toolbar">
+        <button ?disabled=${!this.dirty || this.busy} @click=${this.saveLayout}>Save to TV</button>
+        <button class="ghost" ?disabled=${!this.dirty} @click=${this.discard}>Discard changes</button>
+        ${this.dirty ? html`<span class="muted">Unsaved changes</span>` : nothing}
+      </div>
+      <tv-layout-editor
+        .layout=${this.draft}
+        .placeables=${this.placeables()}
+        @change=${() => {
+          this.dirty = true;
+          this.requestUpdate();
+        }}
+      ></tv-layout-editor>
+    `;
+  }
+
+  private viewWallpaper() {
+    const w = this.draft!.wallpaper;
+    const images = this.wallpapers.filter((x) => x.kind === "image");
+    const videos = this.wallpapers.filter((x) => x.kind === "video");
+    const toggleSource = (url: string, multi: boolean) => {
+      const cur = w.sources ?? [];
+      const next = multi ? (cur.includes(url) ? cur.filter((s) => s !== url) : [...cur, url]) : [url];
+      this.setWallpaper({ sources: next });
+    };
+    const library = (items: WallpaperItem[], multi: boolean) =>
+      html`<div class="library">
+        ${items.length === 0 ? html`<p class="muted">Nothing uploaded yet.</p>` : nothing}
+        ${items.map(
+          (it) => html`<figure class=${(w.sources ?? []).includes(it.url) ? "sel" : ""}>
+            ${it.kind === "image"
+              ? html`<img src=${it.url} alt="" loading="lazy" @click=${() => toggleSource(it.url, multi)} />`
+              : html`<video src=${it.url} muted preload="metadata" @click=${() => toggleSource(it.url, multi)}></video>`}
+            <figcaption>
+              ${it.name}
+              <button
+                class="link"
+                @click=${() =>
+                  this.run(async () => {
+                    await api.send("DELETE", `/api/wallpapers/${encodeURIComponent(it.name)}`);
+                    this.wallpapers = await api.get("/api/wallpapers");
+                  })}
+              >
+                delete
+              </button>
+            </figcaption>
+          </figure>`,
+        )}
+      </div>`;
+    return html`
+      <div class="toolbar">
+        <button ?disabled=${!this.dirty || this.busy} @click=${this.saveLayout}>Save to TV</button>
+        <button class="ghost" ?disabled=${!this.dirty} @click=${this.discard}>Discard changes</button>
+      </div>
+      <section class="form">
+        <label
+          >Type
+          <select @change=${(e: Event) => this.setWallpaper({ kind: (e.target as HTMLSelectElement).value as Wallpaper["kind"] })}>
+            ${(["color", "image", "slideshow", "video", "shader"] as const).map(
+              (k) => html`<option value=${k} .selected=${w.kind === k}>${k}</option>`,
+            )}
+          </select>
+        </label>
+        <label
+          >Background colour
+          <input type="color" .value=${w.color ?? "#000000"} @input=${(e: Event) => this.setWallpaper({ color: (e.target as HTMLInputElement).value })} />
+        </label>
+        <label
+          >Dim (keeps widgets readable): ${Math.round((w.dim ?? 0) * 100)}%
+          <input
+            type="range"
+            min="0"
+            max="0.9"
+            step="0.05"
+            .value=${String(w.dim ?? 0)}
+            @input=${(e: Event) => this.setWallpaper({ dim: Number((e.target as HTMLInputElement).value) })}
+          />
+        </label>
+        ${w.kind === "slideshow"
+          ? html`<label
+              >Seconds per picture
+              <input
+                type="number"
+                min="5"
+                .value=${String(w.intervalSeconds ?? 30)}
+                @change=${(e: Event) => this.setWallpaper({ intervalSeconds: Number((e.target as HTMLInputElement).value) })}
+            /></label>`
+          : nothing}
+      </section>
+      ${w.kind === "image" || w.kind === "slideshow" || w.kind === "video"
+        ? html`<section>
+            <h3>${w.kind === "slideshow" ? "Pick pictures (click to toggle)" : "Pick one"}</h3>
+            <label class="upload"
+              >Upload ${w.kind === "video" ? "an MP4 (H.264 plays smoothly on a Raspberry Pi)" : "pictures"}
+              <input
+                type="file"
+                multiple
+                accept=${w.kind === "video" ? "video/mp4,video/webm" : "image/*"}
+                @change=${(e: Event) => {
+                  const files = [...((e.target as HTMLInputElement).files ?? [])];
+                  void this.run(async () => {
+                    for (const f of files) await api.upload("/api/wallpapers", f);
+                    this.wallpapers = await api.get("/api/wallpapers");
+                  }, "Uploaded.");
+                }}
+              />
+            </label>
+            ${library(w.kind === "video" ? videos : images, w.kind === "slideshow")}
+          </section>`
+        : nothing}
+      ${w.kind === "shader"
+        ? html`<section>
+            <h3>Shader</h3>
+            <p class="muted">
+              GLSL ES fragment shader with a Shadertoy-style <code>mainImage(out vec4, in vec2)</code>. Uniforms:
+              <code>iTime</code>, <code>iResolution</code>.
+            </p>
+            <div class="row">
+              ${presetShaders.map(
+                (p) => html`<button class="ghost" @click=${() => this.setWallpaper({ shader: p.source })}>${p.name}</button>`,
+              )}
+            </div>
+            <textarea
+              rows="14"
+              spellcheck="false"
+              .value=${w.shader ?? ""}
+              @change=${(e: Event) => this.setWallpaper({ shader: (e.target as HTMLTextAreaElement).value })}
+            ></textarea>
+          </section>`
+        : nothing}
+    `;
+  }
+
+  private viewWidgets() {
+    const list = this.state?.widgets ?? [];
+    return html`
+      <section>
+        <h3>Install a widget from GitHub</h3>
+        <form
+          class="row"
+          @submit=${(e: Event) => {
+            e.preventDefault();
+            const ref = (this.querySelector("#ref") as HTMLInputElement).value;
+            void this.run(async () => {
+              await api.send("POST", "/api/widgets", { ref });
+              this.state!.widgets = await api.get("/api/widgets");
+            }, "Installed. Add it to a page from the Layout tab.");
+          }}
+        >
+          <input id="ref" placeholder="owner/repo or owner/repo@v1.2.0" required />
+          <button ?disabled=${this.busy}>Install</button>
+        </form>
+        <p class="muted">
+          The repository's release must include <code>widget.zip</code> and <code>widget.zip.sha256</code>. See
+          <a href="https://github.com/richardwooding/tvshell-widget-template" target="_blank" rel="noreferrer"
+            >tvshell-widget-template</a
+          >.
+        </p>
+      </section>
+      <section>
+        <h3>Installed</h3>
+        ${list.length === 0 ? html`<p class="muted">No widgets installed yet.</p>` : nothing}
+        <table>
+          ${list.map(
+            (w) => html`<tr>
+              <td><strong>${w.name}</strong><br /><small class="muted">${w.id}</small></td>
+              <td>${w.version}</td>
+              <td><small>${w.source}</small></td>
+              <td>${w.interactive ? "interactive" : ""}</td>
+              <td class="actions">
+                <button
+                  class="ghost"
+                  @click=${() =>
+                    this.run(async () => {
+                      const r = await api.get<{ latest: string }>(`/api/widgets/${encodeURIComponent(w.id)}/latest`);
+                      this.message =
+                        r.latest.replace(/^v/, "") === w.version
+                          ? `${w.name} is up to date.`
+                          : `${w.name} ${r.latest} is available. Install ${w.source.replace(/@.*/, "")}@${r.latest} to update.`;
+                    })}
+                >
+                  Check for update
+                </button>
+                <button
+                  class="danger"
+                  @click=${() =>
+                    confirm(`Remove ${w.name}?`) &&
+                    this.run(async () => {
+                      await api.send("DELETE", `/api/widgets/${encodeURIComponent(w.id)}`);
+                      this.state!.widgets = await api.get("/api/widgets");
+                    })}
+                >
+                  Remove
+                </button>
+              </td>
+            </tr>`,
+          )}
+        </table>
+      </section>
+    `;
+  }
+
+  private viewApps() {
+    const apps: App[] = this.state?.apps ?? [];
+    return html`<section>
+      <p>Launch an app on the TV. Press Home (or long-press Back) on the remote to return.</p>
+      <div class="apps">
+        ${apps.map(
+          (a) => html`<button
+            class="app"
+            style="--tile:${a.color ?? "#333"}"
+            @click=${() => this.run(() => api.send("POST", `/api/apps/${a.id}/launch`))}
+          >
+            ${a.name}${this.state?.foreground === a.id ? html`<small>showing</small>` : nothing}
+          </button>`,
+        )}
+      </div>
+      <button class="ghost" @click=${() => this.run(() => api.send("POST", "/api/home"))}>Back to home screen</button>
+      <p class="muted">Add your own apps in <code>/var/lib/tvshell/apps.yaml</code> on the device.</p>
+    </section>`;
+  }
+
+  private viewRemote() {
+    const b = (action: string, label: string, cls = "") =>
+      html`<button class="key ${cls}" @click=${() => this.remote(action)}>${label}</button>`;
+    return html`<section class="remote">
+      <div class="dpad">
+        <span></span>${b("up", "▲")}<span></span> ${b("left", "◀")}${b("ok", "OK", "ok")}${b("right", "▶")}
+        <span></span>${b("down", "▼")}<span></span>
+      </div>
+      <div class="row">${b("back", "Back")}${b("home", "Home")}${b("menu", "Menu")}</div>
+      <div class="row">${b("rewind", "⏪")}${b("playpause", "⏯")}${b("fastforward", "⏩")}</div>
+      <div class="row">${b("volumedown", "Vol −")}${b("mute", "Mute")}${b("volumeup", "Vol +")}</div>
+      <p class="muted">Keyboard: arrows, Enter, Esc (Back), H (Home), M (Menu), Space (play/pause).</p>
+    </section>`;
+  }
+
+  private viewDevice() {
+    if (!this.info) {
+      void api
+        .get<Info>("/api/info")
+        .then((i) => {
+          this.info = i;
+          this.requestUpdate();
+        })
+        .catch((e) => this.fail(e));
+      return html`<p class="muted">Loading…</p>`;
+    }
+    const i = this.info;
+    return html`<section>
+      <table>
+        <tr><th>Hostname</th><td>${i.hostname}</td></tr>
+        <tr><th>Version</th><td>${i.version}</td></tr>
+        <tr><th>Uptime</th><td>${i.uptime}</td></tr>
+        <tr><th>Showing</th><td>${i.foreground || "home screen"}</td></tr>
+        <tr><th>Connected screens</th><td>${i.clients}</td></tr>
+      </table>
+      <button class="ghost" @click=${() => (this.info = undefined) || this.requestUpdate()}>Refresh</button>
+    </section>`;
+  }
+
+  protected render() {
+    if (this.paired === undefined) return html`<p class="muted pad">Connecting…</p>`;
+    if (!this.paired) return html`${this.banner()}${this.viewPair()}`;
+    if (!this.state || !this.draft) return html`${this.banner()}<p class="muted pad">Loading…</p>`;
+    const tabs: [Tab, string][] = [
+      ["layout", "Layout"],
+      ["wallpaper", "Wallpaper"],
+      ["widgets", "Widgets"],
+      ["apps", "Apps"],
+      ["remote", "Remote"],
+      ["device", "Device"],
+    ];
+    const view = {
+      layout: () => this.viewLayout(),
+      wallpaper: () => this.viewWallpaper(),
+      widgets: () => this.viewWidgets(),
+      apps: () => this.viewApps(),
+      remote: () => this.viewRemote(),
+      device: () => this.viewDevice(),
+    }[this.tab];
+    return html`
+      <header>
+        <strong>tvshell</strong>
+        <nav>
+          ${tabs.map(
+            ([t, label]) =>
+              html`<button
+                class=${t === this.tab ? "tab on" : "tab"}
+                @click=${() => {
+                  this.tab = t;
+                  this.requestUpdate();
+                }}
+              >
+                ${label}
+              </button>`,
+          )}
+        </nav>
+      </header>
+      ${this.banner()}
+      <main>${view()}</main>
+    `;
+  }
+
+  private banner() {
+    return html`${this.error ? html`<div class="banner error">${this.error}</div>` : nothing}
+    ${this.message ? html`<div class="banner ok">${this.message}</div>` : nothing}`;
+  }
+}
+
+customElements.define("tv-admin", TvAdmin);

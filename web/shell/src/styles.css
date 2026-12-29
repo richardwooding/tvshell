@@ -1,0 +1,233 @@
+/* tvshell: 10-foot UI. Sizes use vw/vh so the layout scales from 720p to 4K. */
+:root {
+  color-scheme: dark;
+  --accent: #4f8cff;
+  --safe-x: 3.5vw;
+  --safe-y: 4vh;
+  --gap: 1vw;
+  --radius: 0.9vw;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  cursor: none;
+  user-select: none;
+}
+
+.boot {
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  font-size: 2vw;
+  opacity: 0.7;
+}
+
+/* Wallpaper */
+.wp,
+.wp-media,
+.wp-dim {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+}
+.wp {
+  z-index: 0;
+}
+.wp-media {
+  object-fit: cover;
+}
+.wp-slide {
+  opacity: 0;
+  transition: opacity 2s ease;
+}
+.wp-slide.on {
+  opacity: 1;
+}
+.wp-dim {
+  background: #000;
+  pointer-events: none;
+}
+
+/* Grid */
+.grid {
+  position: fixed;
+  inset: var(--safe-y) var(--safe-x);
+  display: grid;
+  gap: var(--gap);
+  z-index: 1;
+}
+.cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border-radius: var(--radius);
+}
+.cell.widget {
+  display: block;
+  overflow: hidden;
+  background: rgb(0 0 0 / 25%);
+  backdrop-filter: blur(12px);
+}
+.cell.widget iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: transparent;
+}
+
+/* Focus ring, shared by every focusable */
+[data-focus-id] {
+  outline: 0.25vw solid transparent;
+  outline-offset: 0.2vw;
+  transition:
+    transform 140ms ease,
+    outline-color 140ms ease;
+}
+[data-focus-id].focused {
+  outline-color: var(--accent);
+  transform: scale(1.04);
+  z-index: 2;
+}
+tv-widget-frame.entered {
+  outline-color: #fff;
+  transform: none;
+}
+
+/* builtin:clock */
+.clock {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-shadow: 0 0.2vw 1vw rgb(0 0 0 / 50%);
+}
+.clock-time {
+  font-size: 6vw;
+  font-weight: 300;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.clock-date {
+  font-size: 1.8vw;
+  opacity: 0.85;
+  margin-top: 0.6vw;
+}
+
+/* builtin:apps */
+.apps {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.8vw;
+}
+.apps-title {
+  font-size: 1.4vw;
+  opacity: 0.8;
+}
+.apps-row {
+  display: flex;
+  gap: 1.2vw;
+  flex: 1;
+  max-height: 9vw;
+}
+.app-tile {
+  flex: 0 0 auto;
+  aspect-ratio: 16 / 9;
+  height: 100%;
+  border-radius: var(--radius);
+  background: var(--tile);
+  display: grid;
+  place-items: center;
+  font-size: 1.5vw;
+  font-weight: 600;
+  box-shadow: 0 0.4vw 1.5vw rgb(0 0 0 / 40%);
+}
+.app-tile img {
+  max-width: 70%;
+  max-height: 60%;
+}
+
+.widget-missing {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 1vw;
+  opacity: 0.6;
+  border: 0.1vw dashed rgb(255 255 255 / 30%);
+  border-radius: var(--radius);
+}
+
+/* Page dots */
+.dots {
+  position: fixed;
+  bottom: 1.5vh;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 0.6vw;
+  z-index: 1;
+}
+.dots span {
+  width: 0.6vw;
+  height: 0.6vw;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 35%);
+}
+.dots span.on {
+  background: #fff;
+}
+
+/* Overlays */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 60%);
+}
+.card {
+  background: rgb(20 24 36 / 95%);
+  border-radius: 1.2vw;
+  padding: 2.5vw 3.5vw;
+  max-width: 50vw;
+  text-align: center;
+  font-size: 1.4vw;
+  box-shadow: 0 1vw 4vw rgb(0 0 0 / 60%);
+}
+.card h2 {
+  margin-top: 0;
+  font-size: 2.2vw;
+}
+.pin-code {
+  font-size: 6vw;
+  letter-spacing: 0.6vw;
+  font-variant-numeric: tabular-nums;
+  margin: 1vw 0;
+  color: var(--accent);
+}
+.url {
+  font-size: 1.8vw;
+  color: var(--accent);
+  margin: 1vw 0;
+}
+.muted {
+  opacity: 0.6;
+  font-size: 1.1vw;
+}

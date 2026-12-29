@@ -1,0 +1,110 @@
+# Architecture
+
+## Processes
+
+| Unit | Runs | Why |
+| --- | --- | --- |
+| `tvshelld.service` | `/usr/bin/tvshelld` as user `tvshell` | Input, apps, layout, widgets, HTTP. Starts in ~50 ms and never waits for the network. |
+| `tvshell-kiosk.service` | `cage -- kiosk.sh` → `chromium --kiosk --remote-debugging-port=9222 http://localhost/shell/` on tty1 | Draws the screen. cage is a single-app Wayland compositor. |
+
+The two are separate so that restarting or upgrading the daemon doesn't kill
+the browser. tvshelld attaches to Chromium over the DevTools protocol
+(`browser.mode: connect`). In development, `tvshelld --dev` starts Chromium
+itself instead (`browser.mode: launch`).
+
+## Input pipeline
+
+```
+/dev/cec0 ── cec.Device ──┐
+evdev pads ─ gamepad ─────┤ Edge{action, pressed, source}
+virtual remote (/api) ────┘
+          │
+          ▼
+   actions.Router  ── repeat (400 ms, then every 110 ms) for directions and volume
+          │          ── long press: Back held 800 ms → Home
+          │          ── CEC release watchdog (TVs drop "released" messages)
+          ▼
+   Trigger{action} ──► daemon.execute
+                        ├─ Home  → show the shell tab
+                        ├─ Power → CEC: standby the TV, or One Touch Play
+                        └─ other → keys.Resolve(action, app overrides) → Sink.Tap
+```
+
+- `internal/input/cec` is a pure-Go CEC playback device: ioctls on
+  `/dev/cec0`, with no cgo. It claims a logical address, answers OSD-name,
+  power-status and menu requests, tracks the active source, and reports
+  standby. The protocol logic doesn't depend on the OS and is unit tested
+  against a fake transport. The kernel's CEC core answers the generic queries
+  (physical address, vendor ID, CEC version).
+- `internal/input/gamepad` maps the Linux gamepad layout (buttons, hat,
+  left stick with hysteresis) to actions and rescans `/dev/input` every 2 s,
+  so hotplugged pads just work. Media keyboards' Home key is picked up here.
+  Other keyboard keys go straight to Chromium.
+- **Key injection.** By default (`input.keySink: cdp`) keys are dispatched
+  with `Input.dispatchKeyEvent` to the tab in front. This needs no
+  permissions and works the same on a laptop. `uinput` creates a system-wide
+  virtual keyboard instead.
+
+Each app in the catalogue can remap keys. Netflix, Disney+ and Prime map Back
+to `BrowserBack` and swallow Menu. YouTube's TV interface understands the
+defaults.
+
+## Browser and apps
+
+`internal/apps.Browser` keeps the shell as a permanent tab and opens each app
+in its own tab, with that app's user agent set through
+`Emulation.setUserAgentOverride` (YouTube serves its TV interface only to TV
+user agents). Home pauses media in the app tab and activates the shell tab.
+At most `browser.maxBackgroundApps` app tabs stay alive, least recently used
+first out, to protect RAM on 2 GB boards. The shell tab stays loaded, so
+returning to it is instant.
+
+## Shell (web/shell)
+
+The TV interface is a Lit app embedded into the binary. It renders the
+current page of the layout as a CSS grid over the safe area. Spatial
+navigation (`focus.ts`) picks the next focusable element in the pressed
+direction, preferring elements that overlap on the cross axis. The shell
+receives keys as ordinary DOM events, so a plugged-in keyboard and injected
+keys behave the same.
+
+Widgets render as `<tv-widget-frame>` sandboxed iframes. Interactive widgets
+can be "entered" with OK. Keys are then forwarded to them over postMessage
+until Back, and the iframe itself never takes DOM focus.
+
+A WebSocket (`/ws`) pushes layout changes, widget installs, the foreground
+app, pairing PINs and Home to the shell.
+
+## Admin editor (web/admin)
+
+Served at `/admin/`. LAN browsers must pair first: the browser asks, the TV
+shows a 6-digit PIN for 2 minutes, five wrong tries invalidate it, and a
+success sets an HttpOnly, SameSite=Strict session cookie. Loopback (the TV
+itself) is trusted.
+
+## HTTP security
+
+- **DNS rebinding.** The Host header must be localhost, an IP, a `*.local`
+  name, the device hostname, or one listed in `admin.hostnames`.
+- **CSRF from sites in app tabs.** State-changing `/api` calls need a
+  same-origin `Origin` (or none) and an `X-Tvshell-Client` header. A
+  cross-origin page can't send that header without a CORS preflight, which
+  tvshelld never approves.
+- **Widgets.** Each widget's iframe has an opaque origin
+  (`sandbox="allow-scripts"`) and a CSP that only allows its own files, the
+  SDK and the fetch proxy. The proxy (`/api/proxy`) identifies the widget by
+  an HMAC token embedded in its host page, allows only HTTPS to hosts in that
+  widget's manifest, refuses private, loopback and link-local addresses at
+  dial time (so redirects and DNS can't get around it), strips cookies, and
+  rate-limits each widget.
+
+## State on disk (`/var/lib/tvshell`)
+
+| Path | Contents |
+| --- | --- |
+| `layout.json` | Layout document (versioned, with revisions for optimistic concurrency) |
+| `apps.yaml` | Optional user app catalogue, merged over the built-ins |
+| `widgets/registry.json`, `widgets/<id>/<version>/` | Installed widgets |
+| `wallpapers/` | Uploaded pictures and videos |
+| `sessions.json` | Paired admin browsers |
+| `chromium/` | Browser profile (streaming-service logins) |

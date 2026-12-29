@@ -1,0 +1,11 @@
+{
+  "name": "tvshell-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm --filter @richardwooding/tvshell-widget-sdk build && pnpm --filter tvshell-shell --filter tvshell-admin build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  },
+  "packageManager": "pnpm@12.16.1"
+}

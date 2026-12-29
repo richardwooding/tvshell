@@ -1,0 +1,28 @@
+[Unit]
+Description=tvshell kiosk (cage + Chromium on tty1)
+Documentation=https://github.com/richardwooding/tvshell
+Wants=tvshelld.service
+After=tvshelld.service systemd-user-sessions.service
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+
+[Service]
+Type=simple
+User=tvshell
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland
+ExecStart=/usr/bin/cage -s -d -- /usr/lib/tvshell/kiosk.sh
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=graphical.target

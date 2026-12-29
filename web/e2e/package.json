@@ -1,0 +1,13 @@
+{
+  "name": "tvshell-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "*",
+    "typescript": "^7.1.2"
+  }
+}

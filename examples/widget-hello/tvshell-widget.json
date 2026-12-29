@@ -1,0 +1,16 @@
+{
+  "id": "io.github.richardwooding.hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "description": "A minimal interactive example widget. No build step.",
+  "author": "tvshell",
+  "entry": "index.js",
+  "sizes": [{ "w": 6, "h": 3 }, { "w": 8, "h": 4 }],
+  "interactive": true,
+  "settings": {
+    "type": "object",
+    "properties": {
+      "greeting": { "type": "string", "title": "Greeting", "default": "Hello" }
+    }
+  }
+}

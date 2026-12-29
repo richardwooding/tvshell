@@ -1,0 +1,4 @@
+# tvshelld injects keys through a uinput virtual keyboard (input.keySink: uinput)
+KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"
+# HDMI-CEC adapters
+KERNEL=="cec[0-9]*", SUBSYSTEM=="cec", GROUP="video", MODE="0660"

@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Build web
+        run: make web
+      - name: Go tests
+        run: go test -race ./...
+      - name: Go vet (linux/arm64)
+        run: GOOS=linux GOARCH=arm64 go vet ./...
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+      - name: Web typecheck and tests
+        run: cd web && pnpm -r typecheck && pnpm -r test
+      - name: End-to-end
+        run: |
+          cd web/e2e
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test
+      - name: Package snapshot
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          args: release --snapshot --clean --skip=before
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: dist/*.deb

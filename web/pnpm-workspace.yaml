@@ -1,0 +1,5 @@
+packages:
+  - widget-sdk
+  - shell
+  - admin
+  - e2e

@@ -1,0 +1,57 @@
+version: 2
+project_name: tvshell
+
+before:
+  hooks:
+    - make web
+
+builds:
+  - id: tvshelld
+    main: ./cmd/tvshelld
+    binary: tvshelld
+    env: [CGO_ENABLED=0]
+    goos: [linux]
+    goarch: [arm64, amd64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{.Version}}"]
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+nfpms:
+  - id: deb
+    package_name: tvshell
+    file_name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    vendor: tvshell
+    homepage: https://github.com/richardwooding/tvshell
+    maintainer: Richard Wooding
+    description: TV home screen for Raspberry Pi with HDMI-CEC remote, gamepad and keyboard navigation, widgets and a web layout editor.
+    license: MIT
+    formats: [deb]
+    dependencies: [cage, chromium]
+    recommends: [libwidevinecdm0, v4l-utils, avahi-daemon]
+    contents:
+      - src: image/files/tvshelld.service
+        dst: /usr/lib/systemd/system/tvshelld.service
+      - src: image/files/tvshell-kiosk.service
+        dst: /usr/lib/systemd/system/tvshell-kiosk.service
+      - src: image/files/kiosk.sh
+        dst: /usr/lib/tvshell/kiosk.sh
+        file_info: { mode: 0755 }
+      - src: image/files/70-tvshell.rules
+        dst: /usr/lib/udev/rules.d/70-tvshell.rules
+      - src: image/files/modules-load.conf
+        dst: /usr/lib/modules-load.d/tvshell.conf
+      - src: image/files/config.yaml
+        dst: /etc/tvshell/config.yaml
+        type: config|noreplace
+    scripts:
+      postinstall: image/scripts/postinstall.sh
+      preremove: image/scripts/preremove.sh
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github

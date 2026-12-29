@@ -1,0 +1,35 @@
+# tvshelld configuration. Every key is optional; these are the defaults.
+
+listen: ":80"
+stateDir: /var/lib/tvshell
+
+browser:
+  # connect: attach to the Chromium started by tvshell-kiosk.service.
+  # launch: start Chromium as a child (useful when tvshelld itself runs under cage).
+  mode: connect
+  debugURL: http://127.0.0.1:9222
+  # App tabs kept alive behind the shell. Raise on 4/8 GB boards for faster
+  # switching; keep at 1 on 2 GB.
+  maxBackgroundApps: 1
+
+cec:
+  enabled: true
+  device: /dev/cec0
+  osdName: tvshell
+  # Turn the TV on and switch to our input when tvshell starts.
+  wakeTV: true
+
+input:
+  gamepads: true
+  # cdp: inject keys into the focused tab over DevTools (default).
+  # uinput: a system-wide virtual keyboard.
+  keySink: cdp
+
+admin:
+  # Browsers on the LAN must pair (PIN shown on the TV) before editing.
+  requirePairing: true
+  # Extra Host names to accept besides localhost, IPs and *.local.
+  hostnames: []
+
+# Optional, raises GitHub API rate limits for widget installs.
+# githubToken: ""

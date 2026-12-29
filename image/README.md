@@ -1,0 +1,40 @@
+# Device image
+
+`install.sh` turns a fresh Raspberry Pi OS Lite (64-bit) into a tvshell box:
+packages, the `tvshell` .deb, the hostname and boot tuning. The `.deb` (built
+by GoReleaser from `files/` and `scripts/`) installs:
+
+| File | Installed to |
+| --- | --- |
+| `files/tvshelld.service` | `/usr/lib/systemd/system/` |
+| `files/tvshell-kiosk.service` | `/usr/lib/systemd/system/` (cage + Chromium on tty1) |
+| `files/kiosk.sh` | `/usr/lib/tvshell/kiosk.sh` (Chromium flags) |
+| `files/70-tvshell.rules` | `/usr/lib/udev/rules.d/` (uinput, cec device permissions) |
+| `files/modules-load.conf` | `/usr/lib/modules-load.d/tvshell.conf` |
+| `files/config.yaml` | `/etc/tvshell/config.yaml` (kept on upgrade) |
+
+## Boot tuning applied
+
+- `config.txt`: `disable_splash=1`, `boot_delay=0`, `initial_turbo=30`
+  (full clock speed for the first 30 s), `avoid_warnings=1`.
+- `cmdline.txt`: `quiet loglevel=3 logo.nologo vt.global_cursor_default=0 consoleblank=0`.
+- Masked services: `NetworkManager-wait-online`, ModemManager, the apt and
+  man-db timers, swap, the EEPROM update check and triggerhappy. Bluetooth
+  stays on for wireless gamepads.
+- tvshelld has no network dependency, the UI is embedded in the binary, and
+  the kiosk waits at most 5 s for the daemon (usually under 100 ms).
+
+## Measuring
+
+```sh
+systemd-analyze
+journalctl -u tvshelld -b | grep "shell ready"
+```
+
+The `shell ready` line logs `since_kernel_start`, measured when the shell has
+painted its first frame.
+
+## Later
+
+An rpi-image-gen layer to produce flashable images directly, then a
+read-only root filesystem.

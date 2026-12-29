@@ -1,0 +1,358 @@
+import { LitElement, html, nothing } from "lit";
+import { repeat } from "lit/directives/repeat.js";
+import { connect, getState, post, type ServerMessage } from "./api";
+import { directionForKey, first, navigate, type Candidate, type Direction } from "./focus";
+import type { Instance, Layout, State, WidgetInfo } from "./types";
+import "./wallpaper";
+import type { TvWallpaper } from "./wallpaper";
+import "./widgets/clock";
+import type { TvClock } from "./widgets/clock";
+import { appsRow } from "./widgets/apps";
+import "./widget-frame";
+import type { TvWidgetFrame } from "./widget-frame";
+
+const MAX_FRAMES_PER_PAGE = 8;
+
+const BACK_KEYS = new Set(["Escape", "Backspace", "BrowserBack", "GoBack"]);
+const NEXT_KEYS = new Set(["PageDown", "MediaTrackNext"]);
+const PREV_KEYS = new Set(["PageUp", "MediaTrackPrevious"]);
+const MENU_KEYS = new Set(["ContextMenu", "Info", "F1"]);
+
+interface DeviceInfo {
+  hostname: string;
+  version: string;
+}
+
+export class TvShell extends LitElement {
+  private state?: State;
+  private page = 0;
+  private focused = "";
+  private entered?: TvWidgetFrame;
+  private pin?: { pin: string; until: number };
+  private pinTimer = 0;
+  private menu = false;
+  private info?: DeviceInfo;
+  private loadError = "";
+  private readySent = false;
+  private stop?: () => void;
+
+  protected createRenderRoot() {
+    return this;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("keydown", this.onKey, true);
+    this.stop = connect(this.onServer, () => void this.load());
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener("keydown", this.onKey, true);
+    this.stop?.();
+  }
+
+  private async load() {
+    try {
+      this.state = await getState();
+      this.loadError = "";
+      this.page = Math.min(this.page, this.state.layout.pages.length - 1);
+    } catch (e) {
+      this.loadError = String(e);
+      setTimeout(() => void this.load(), 2000);
+    }
+    this.requestUpdate();
+  }
+
+  // --- server events ---------------------------------------------------
+
+  private onServer = (m: ServerMessage) => {
+    if (!this.state) return;
+    switch (m.type) {
+      case "layout":
+        this.state.layout = m.data as Layout;
+        this.page = Math.min(this.page, this.state.layout.pages.length - 1);
+        break;
+      case "widgets":
+        this.state.widgets = m.data as WidgetInfo[];
+        break;
+      case "foreground":
+        this.state.foreground = m.data as string;
+        break;
+      case "pair": {
+        const d = m.data as { pin: string; expiresIn: number };
+        this.pin = { pin: d.pin, until: Date.now() + d.expiresIn * 1000 };
+        clearInterval(this.pinTimer);
+        this.pinTimer = window.setInterval(() => {
+          if (this.pin && Date.now() > this.pin.until) {
+            this.pin = undefined;
+            clearInterval(this.pinTimer);
+          }
+          this.requestUpdate();
+        }, 1000);
+        break;
+      }
+      case "pair-done":
+        this.pin = undefined;
+        clearInterval(this.pinTimer);
+        break;
+      case "home":
+        this.goHome();
+        break;
+    }
+    this.requestUpdate();
+  };
+
+  private goHome() {
+    this.exitWidget();
+    this.menu = false;
+    this.page = 0;
+    this.focused = "";
+  }
+
+  // --- input -------------------------------------------------------------
+
+  private focusables(): Candidate<string>[] {
+    return [...this.querySelectorAll<HTMLElement>(".grid [data-focus-id]")].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { item: el.dataset.focusId!, rect: { x: r.left, y: r.top, w: r.width, h: r.height } };
+    });
+  }
+
+  private el(id: string): HTMLElement | null {
+    return this.querySelector(`[data-focus-id="${CSS.escape(id)}"]`);
+  }
+
+  private onKey = (e: KeyboardEvent) => {
+    if (!this.state) return;
+    const key = e.key;
+    let handled = true;
+
+    if (this.entered) {
+      if (BACK_KEYS.has(key)) this.exitWidget();
+      else this.entered.key(key);
+      e.preventDefault();
+      return;
+    }
+    if (this.menu) {
+      if (BACK_KEYS.has(key) || MENU_KEYS.has(key) || key === "Enter") this.menu = false;
+      e.preventDefault();
+      this.requestUpdate();
+      return;
+    }
+
+    const dir = directionForKey(key);
+    if (dir) this.move(dir);
+    else if (key === "Enter" || key === " ") this.activate();
+    else if (BACK_KEYS.has(key)) this.back();
+    else if (NEXT_KEYS.has(key)) this.setPage(this.page + 1);
+    else if (PREV_KEYS.has(key)) this.setPage(this.page - 1);
+    else if (MENU_KEYS.has(key)) void this.openMenu();
+    else handled = false;
+
+    if (handled) {
+      e.preventDefault();
+      this.requestUpdate();
+    }
+  };
+
+  private move(dir: Direction) {
+    const cands = this.focusables();
+    const cur = this.el(this.focused);
+    if (!cur) {
+      this.focused = first(cands) ?? "";
+      return;
+    }
+    const r = cur.getBoundingClientRect();
+    const next = navigate(
+      { x: r.left, y: r.top, w: r.width, h: r.height },
+      dir,
+      cands.filter((c) => c.item !== this.focused),
+    );
+    if (next) this.focused = next;
+    else if (dir === "right") this.setPage(this.page + 1);
+    else if (dir === "left") this.setPage(this.page - 1);
+  }
+
+  private setPage(p: number) {
+    const n = this.state!.layout.pages.length;
+    if (p < 0 || p >= n || p === this.page) return;
+    this.page = p;
+    this.focused = "";
+  }
+
+  private activate() {
+    const el = this.el(this.focused);
+    if (!el) return;
+    if (el.dataset.app) {
+      void post(`/api/apps/${encodeURIComponent(el.dataset.app)}/launch`).catch((e) => console.error(e));
+      return;
+    }
+    if (el instanceof HTMLElement && el.tagName === "TV-WIDGET-FRAME") {
+      const f = el as TvWidgetFrame;
+      if (f.interactive) {
+        this.entered = f;
+        f.classList.add("entered");
+        f.enter();
+      }
+    }
+  }
+
+  private exitWidget() {
+    if (!this.entered) return;
+    this.entered.exit();
+    this.entered.classList.remove("entered");
+    this.entered = undefined;
+  }
+
+  private back() {
+    if (this.page !== 0) {
+      this.setPage(0);
+      return;
+    }
+    this.focused = "";
+  }
+
+  private async openMenu() {
+    this.menu = true;
+    this.requestUpdate();
+    try {
+      const r = await fetch("/api/info");
+      if (r.ok) this.info = await r.json();
+    } catch {
+      /* offline is fine */
+    }
+    this.requestUpdate();
+  }
+
+  // --- rendering -----------------------------------------------------------
+
+  private widgetInfo(id: string): WidgetInfo | undefined {
+    return this.state?.widgets?.find((w) => w.id === id);
+  }
+
+  private cell(inst: Instance, frameBudget: { n: number }) {
+    const style = `grid-column:${inst.x + 1} / span ${inst.w};grid-row:${inst.y + 1} / span ${inst.h}`;
+    let body: unknown;
+    switch (inst.widget) {
+      case "builtin:clock":
+        body = html`<tv-clock .settings=${inst.settings ?? {}}></tv-clock>`;
+        break;
+      case "builtin:apps":
+        body = appsRow(this.state!.apps, inst.settings);
+        break;
+      default: {
+        const info = this.widgetInfo(inst.widget);
+        if (!info) {
+          body = html`<div class="widget-missing">Widget ${inst.widget} is not installed</div>`;
+        } else if (frameBudget.n++ >= MAX_FRAMES_PER_PAGE) {
+          body = html`<div class="widget-missing">Too many widgets on this page</div>`;
+        } else {
+          return html`<tv-widget-frame
+            class="cell widget"
+            style=${style}
+            data-instance=${inst.id}
+            data-focus-id=${info.interactive ? "w:" + inst.id : nothing}
+          ></tv-widget-frame>`;
+        }
+      }
+    }
+    return html`<div class="cell" style=${style} data-instance=${inst.id}>${body}</div>`;
+  }
+
+  protected render() {
+    if (!this.state) {
+      return html`<div class="boot">${this.loadError ? html`<p>Waiting for tvshelld…</p>` : ""}</div>`;
+    }
+    const l = this.state.layout;
+    const page = l.pages[this.page];
+    const budget = { n: 0 };
+    return html`
+      <tv-wallpaper></tv-wallpaper>
+      <main
+        class="grid"
+        style="grid-template-columns:repeat(${l.grid.columns},1fr);grid-template-rows:repeat(${l.grid.rows},1fr);--accent:${l
+          .theme.accent ?? "#4f8cff"}"
+      >
+        ${repeat(
+          page.widgets,
+          (w) => w.id,
+          (w) => this.cell(w, budget),
+        )}
+      </main>
+      ${l.pages.length > 1
+        ? html`<nav class="dots">
+            ${l.pages.map((p, i) => html`<span class=${i === this.page ? "on" : ""} title=${p.name}></span>`)}
+          </nav>`
+        : nothing}
+      ${this.pin
+        ? html`<div class="overlay pin">
+            <div class="card">
+              <h2>Pair a device</h2>
+              <p>Enter this PIN in the browser that asked to pair:</p>
+              <div class="pin-code">${this.pin.pin}</div>
+              <p class="muted">Expires in ${Math.max(0, Math.ceil((this.pin.until - Date.now()) / 1000))}s</p>
+            </div>
+          </div>`
+        : nothing}
+      ${this.menu
+        ? html`<div class="overlay">
+            <div class="card">
+              <h2>tvshell</h2>
+              <p>To edit this screen, open this address on a phone or computer on the same network:</p>
+              <div class="url">http://${this.info?.hostname ?? location.hostname}.local/admin/</div>
+              <p class="muted">Version ${this.info?.version ?? this.state.version}</p>
+              <p class="muted">Press Back to close</p>
+            </div>
+          </div>`
+        : nothing}
+    `;
+  }
+
+  protected updated() {
+    if (!this.state) return;
+    const l = this.state.layout;
+    const page = l.pages[this.page];
+    const wp = this.querySelector<TvWallpaper>("tv-wallpaper");
+    wp?.set(page.wallpaper ?? l.wallpaper);
+
+    for (const clock of this.querySelectorAll<TvClock>("tv-clock")) clock.requestUpdate();
+
+    for (const f of this.querySelectorAll<TvWidgetFrame>("tv-widget-frame")) {
+      const inst = page.widgets.find((w) => w.id === f.dataset.instance);
+      const info = inst && this.widgetInfo(inst.widget);
+      if (inst && info) {
+        f.configure(info, inst, l.theme.accent ?? "#4f8cff");
+        f.onExit = () => {
+          this.exitWidget();
+          this.requestUpdate();
+        };
+      }
+    }
+    if (this.entered && !this.entered.isConnected) this.entered = undefined;
+
+    // Keep focus valid.
+    if (!this.focused || !this.el(this.focused)) {
+      const firstId = first(this.focusables());
+      if (firstId && firstId !== this.focused) {
+        this.focused = firstId;
+      }
+    }
+    for (const el of this.querySelectorAll<HTMLElement>("[data-focus-id]")) {
+      const on = el.dataset.focusId === this.focused;
+      if (el.classList.contains("focused") !== on) {
+        el.classList.toggle("focused", on);
+        if (el.tagName === "TV-WIDGET-FRAME") (el as TvWidgetFrame).setFocused(on);
+      }
+    }
+
+    if (!this.readySent) {
+      this.readySent = true;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => void post("/api/ready").catch(() => (this.readySent = false))),
+      );
+    }
+  }
+}
+
+customElements.define("tv-shell", TvShell);

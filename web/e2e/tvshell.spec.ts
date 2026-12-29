@@ -12,6 +12,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { inflateSync } from "node:zlib";
 
 const repo = resolve(import.meta.dirname, "../..");
 const DAEMON = "http://127.0.0.1:8098";
@@ -200,6 +201,33 @@ test("a layout saved by the editor appears on the TV without reload", async () =
   await expect(shell.locator(".clock-date")).toHaveCount(0);
 });
 
+test("changing a shader wallpaper takes effect at once", async () => {
+  const shader = (r: number) =>
+    `void mainImage(out vec4 c, in vec2 p) { c = vec4(${r.toFixed(1)}, 0.0, 0.0, 1.0); }`;
+  // Red channel of one screen pixel in the wallpaper (a 1x1 PNG: after
+  // inflating, a filter byte then RGB(A); with nothing before it, every PNG
+  // filter leaves the values as they are).
+  const red = async () => {
+    const png = await shell.screenshot({ clip: { x: 5, y: 5, width: 1, height: 1 } });
+    let i = 8;
+    const idat: Buffer[] = [];
+    while (i < png.length) {
+      const len = png.readUInt32BE(i);
+      const type = png.toString("ascii", i + 4, i + 8);
+      if (type === "IDAT") idat.push(png.subarray(i + 8, i + 8 + len));
+      i += 12 + len;
+    }
+    return inflateSync(Buffer.concat(idat))[1];
+  };
+  for (const r of [1, 0.5, 0]) {
+    const layout = await api("GET", "/api/layout");
+    layout.wallpaper = { kind: "shader", color: "#000", shader: shader(r), dim: 0 };
+    await api("PUT", "/api/layout", layout);
+    await expect.poll(red).toBeGreaterThanOrEqual(Math.round(r * 255) - 2);
+    await expect.poll(red).toBeLessThanOrEqual(Math.round(r * 255) + 2);
+  }
+});
+
 test("a widget installs from a GitHub release and runs sandboxed", async () => {
   const installed = await api("POST", "/api/widgets", { ref: "test/hello@v1.0.0" });
   expect(installed.manifest.id).toBe("io.github.richardwooding.hello");
@@ -218,6 +246,10 @@ test("a widget installs from a GitHub release and runs sandboxed", async () => {
 
   const frame = shell.frameLocator("tv-widget-frame iframe");
   await expect(frame.locator(".greeting")).toHaveText("Howzit from a widget");
+
+  // Transparent over the wallpaper: the frame's colour scheme must match
+  // the shell's, or Chromium paints the frame white.
+  await expect(frame.locator(":root")).toHaveCSS("color-scheme", "dark");
 
   // The widget's frame must not be same-origin with the shell.
   const sandbox = await shell.locator("tv-widget-frame iframe").getAttribute("sandbox");

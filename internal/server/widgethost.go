@@ -34,7 +34,8 @@ func (s *Server) widgetFile(w http.ResponseWriter, r *http.Request) {
 var hostTmpl = template.Must(template.New("host").Parse(`<!doctype html>
 <html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="{{.CSP}}">
-<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;color:#fff;font-family:system-ui,sans-serif}</style>
+<meta name="color-scheme" content="dark">
+<style>:root{color-scheme:dark}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;color:#fff;font-family:system-ui,sans-serif}</style>
 </head><body>
 <script type="module" nonce="{{.Nonce}}">
 import { boot } from "{{.Origin}}/sdk/runtime.js";

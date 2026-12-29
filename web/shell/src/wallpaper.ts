@@ -1,4 +1,5 @@
 import { LitElement, html, nothing } from "lit";
+import { keyed } from "lit/directives/keyed.js";
 import type { Wallpaper } from "./types";
 
 // Renders the background. Live wallpapers pause whenever the shell tab is
@@ -158,7 +159,10 @@ export class TvWallpaper extends LitElement {
         media = html`<video class="wp-media" src=${w.sources?.[0] ?? ""} autoplay muted loop playsinline></video>`;
         break;
       case "shader":
-        media = html`<canvas class="wp-media wp-shader"></canvas>`;
+        // A new canvas for each shader: the old one's WebGL context is
+        // released on change and can't be used again (a lost context shows
+        // as a grey box).
+        media = keyed(w.shader ?? "", html`<canvas class="wp-media wp-shader"></canvas>`);
         break;
     }
     return html`<div class="wp" style="background:${bg}">

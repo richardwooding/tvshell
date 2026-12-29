@@ -147,6 +147,7 @@ func (d *Daemon) Run(ctx context.Context, assets fs.FS) error {
 			return
 		}
 		d.log.Info("browser ready", "mode", cfg.Browser.Mode)
+		go d.prewarmLastApp()
 		d.browser.Supervise(ctx, 2*time.Second)
 	}()
 
@@ -361,7 +362,33 @@ func (d *Daemon) Launch(id string) error {
 	if d.browser == nil {
 		return errors.New("browser not ready")
 	}
-	return d.browser.Launch(app)
+	if err := d.browser.Launch(app); err != nil {
+		return err
+	}
+	if err := os.WriteFile(d.lastAppPath(), []byte(id+"\n"), 0o644); err != nil {
+		d.log.Debug("remember last app", "err", err)
+	}
+	return nil
+}
+
+func (d *Daemon) lastAppPath() string { return filepath.Join(d.cfg.StateDir, "last-app") }
+
+// prewarmLastApp loads the app used last in a hidden tab at startup, so the
+// first launch of the day opens straight onto a loaded page.
+func (d *Daemon) prewarmLastApp() {
+	b, err := os.ReadFile(d.lastAppPath())
+	if err != nil {
+		return
+	}
+	app, ok := d.catalog.Get(strings.TrimSpace(string(b)))
+	if !ok || app.Hidden {
+		return
+	}
+	// Let the shell finish starting first: it is what's on screen.
+	time.Sleep(3 * time.Second)
+	if err := d.browser.Prewarm(app); err != nil {
+		d.log.Warn("prewarm failed", "app", app.ID, "err", err)
+	}
 }
 
 // Home returns to the shell.

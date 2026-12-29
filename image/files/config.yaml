@@ -8,9 +8,9 @@ browser:
   # launch: start Chromium as a child (useful when tvshelld itself runs under cage).
   mode: connect
   debugURL: http://127.0.0.1:9222
-  # App tabs kept alive behind the shell. Raise on 4/8 GB boards for faster
-  # switching; keep at 1 on 2 GB.
-  maxBackgroundApps: 1
+  # App tabs kept alive behind the shell, so switching back is instant.
+  # 0 = automatic: 2 on boards with 3 GB or more, 1 on smaller ones.
+  maxBackgroundApps: 0
 
 cec:
   enabled: true

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -82,7 +84,7 @@ func NewBrowser(opts BrowserOptions) *Browser {
 		opts.Log = slog.Default()
 	}
 	if opts.MaxBackgroundApps <= 0 {
-		opts.MaxBackgroundApps = 1
+		opts.MaxBackgroundApps = autoBackgroundApps()
 	}
 	return &Browser{opts: opts, log: opts.Log, tabs: map[string]*tab{}}
 }
@@ -322,25 +324,9 @@ func (b *Browser) Launch(app App) error {
 		b.closeTab(app.ID) // tab died; reopen it
 	}
 
-	ctx, cancel := chromedp.NewContext(shell, chromedp.WithNewWindow(false))
-	// The first call opens the tab.
-	var err error
-	if app.UserAgent != "" {
-		_, err = chromedp.Call(ctx, emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{UserAgent: app.UserAgent})
-	} else {
-		err = chromedp.Do(ctx)
-	}
+	ctx, cancel, err := b.openTab(shell, app, false)
 	if err != nil {
-		cancel()
-		return fmt.Errorf("open tab for %s: %w", app.ID, err)
-	}
-	if app.Assist {
-		run := true
-		if _, err := chromedp.Call(ctx, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{
-			Source: assistJS, WorldName: "tvshell", RunImmediately: &run,
-		}); err != nil {
-			b.log.Warn("tv helper not loaded", "app", app.ID, "err", err)
-		}
+		return err
 	}
 	if err := activate(ctx); err != nil {
 		cancel()
@@ -377,6 +363,74 @@ func parkPointer(tabCtx context.Context) {
 	_, _ = chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
 		Type: input.DispatchMouseEventTypeMouseMoved, X: x, Y: y,
 	})
+}
+
+// openTab creates a tab for app, in the background if asked, and prepares
+// it: black default background (no white flash while the app loads), the
+// app's user agent, and the TV helper for assisted apps.
+func (b *Browser) openTab(shell context.Context, app App, background bool) (context.Context, context.CancelFunc, error) {
+	res, err := chromedp.CallBrowser(shell, target.CreateTarget, target.CreateTargetParams{URL: "about:blank", Background: &background})
+	if err != nil {
+		return nil, nil, fmt.Errorf("open tab for %s: %w", app.ID, err)
+	}
+	ctx, cancel := chromedp.NewContext(shell, chromedp.WithTargetID(res.TargetID))
+	if err := chromedp.Do(ctx); err != nil {
+		cancel()
+		return nil, nil, fmt.Errorf("attach tab for %s: %w", app.ID, err)
+	}
+	if _, err := chromedp.Call(ctx, emulation.SetDefaultBackgroundColorOverride, emulation.SetDefaultBackgroundColorOverrideParams{
+		Color: &cdp.RGBA{R: 0, G: 0, B: 0, A: 1},
+	}); err != nil {
+		b.log.Debug("background colour", "app", app.ID, "err", err)
+	}
+	if app.UserAgent != "" {
+		if _, err := chromedp.Call(ctx, emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{UserAgent: app.UserAgent}); err != nil {
+			cancel()
+			return nil, nil, fmt.Errorf("user agent for %s: %w", app.ID, err)
+		}
+	}
+	if app.Assist {
+		run := true
+		if _, err := chromedp.Call(ctx, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{
+			Source: assistJS, WorldName: "tvshell", RunImmediately: &run,
+		}); err != nil {
+			b.log.Warn("tv helper not loaded", "app", app.ID, "err", err)
+		}
+	}
+	return ctx, cancel, nil
+}
+
+// Prewarm opens app in a background tab and loads it, so that launching it
+// later is instant. It does nothing if the app is already open or there is
+// no room: prewarmed tabs never evict apps that are in use.
+func (b *Browser) Prewarm(app App) error {
+	b.mu.Lock()
+	shell := b.shellCtx
+	_, open := b.tabs[app.ID]
+	full := len(b.tabs) >= b.opts.MaxBackgroundApps
+	b.mu.Unlock()
+	if shell == nil {
+		return errors.New("browser not started")
+	}
+	if open || full {
+		return nil
+	}
+	ctx, cancel, err := b.openTab(shell, app, true)
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	if _, raced := b.tabs[app.ID]; raced {
+		b.mu.Unlock()
+		cancel()
+		return nil
+	}
+	// Older than anything used: the first to go if room is needed.
+	b.tabs[app.ID] = &tab{app: app, ctx: ctx, cancel: cancel, used: time.Unix(0, 0)}
+	b.mu.Unlock()
+	b.log.Info("prewarming app", "app", app.ID)
+	b.navigate(ctx, app)
+	return nil
 }
 
 func (b *Browser) navigate(ctx context.Context, app App) {
@@ -610,4 +664,23 @@ func (b *Browser) Tap(k keys.Key) error {
 		}
 	}
 	return nil
+}
+
+// autoBackgroundApps keeps two app tabs alive on boards with 3 GB or more
+// (a streaming site's tab takes 300-450 MB), one otherwise.
+func autoBackgroundApps() int {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 1
+	}
+	var kb int64
+	for _, line := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(line); len(f) >= 2 && f[0] == "MemTotal:" {
+			kb, _ = strconv.ParseInt(f[1], 10, 64)
+		}
+	}
+	if kb >= 3<<20 {
+		return 2
+	}
+	return 1
 }

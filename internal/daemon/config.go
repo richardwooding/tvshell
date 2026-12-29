@@ -54,7 +54,7 @@ func Defaults() Config {
 	c.Browser.Mode = apps.ModeConnect
 	c.Browser.DebugURL = "http://127.0.0.1:9222"
 	c.Browser.Kiosk = true
-	c.Browser.MaxBackgroundApps = 1
+	c.Browser.MaxBackgroundApps = 0 // automatic, from the memory size
 	c.CEC.Enabled = true
 	c.CEC.Device = "/dev/cec0"
 	c.CEC.OSDName = "tvshell"

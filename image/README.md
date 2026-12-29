@@ -40,6 +40,12 @@ picture size to **Unscaled**, **Just Scan**, **Screen Fit** or
 - If the TV still crops the picture, the shell keeps its content about 4%
   away from the edges anyway.
 
+## Sound
+
+ALSA's default output on a Pi is the headphone jack. The installer writes
+`/etc/asound.conf` to send sound to the HDMI port the TV is on. It leaves an
+`/etc/asound.conf` it didn't write alone.
+
 ## Measuring
 
 ```sh

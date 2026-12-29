@@ -80,6 +80,31 @@ if ! grep -q "video=HDMI" "$CMDLINE"; then
   done
 fi
 
+# Sound. ALSA's default is the headphone jack; send it to the HDMI port the
+# TV is on instead (HDMI-A-1 -> vc4hdmi0, HDMI-A-2 -> vc4hdmi1). An
+# /etc/asound.conf not written by tvshell is left alone.
+if [ ! -e /etc/asound.conf ] || grep -q "^# tvshell" /etc/asound.conf; then
+  for c in /sys/class/drm/card*-HDMI-A-*; do
+    [ "$(cat "$c/status" 2>/dev/null)" = connected ] || continue
+    n="${c##*-HDMI-A-}"
+    card="vc4hdmi$((n - 1))"
+    grep -q "\[$card" /proc/asound/cards || break
+    echo "    sound: $card"
+    cat >/etc/asound.conf <<ASOUND
+# tvshell: play sound on the TV over HDMI (HDMI-A-$n)
+pcm.!default {
+  type plug
+  slave.pcm "hdmi:CARD=$card,DEV=0"
+}
+ctl.!default {
+  type hw
+  card $card
+}
+ASOUND
+    break
+  done
+fi
+
 # Services that cost boot time and are not needed on a TV box. Bluetooth is
 # kept: wireless game controllers use it.
 for unit in NetworkManager-wait-online.service ModemManager.service \

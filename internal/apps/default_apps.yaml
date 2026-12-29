@@ -8,9 +8,10 @@
 apps:
   - id: youtube
     name: YouTube
-    # The leanback TV UI. It is only served to TV user agents.
+    # The leanback TV UI. It is only served to TV user agents, and older
+    # ones (Tizen 6.0) get an "update your device" warning.
     url: https://www.youtube.com/tv
-    userAgent: "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) Version/6.0 TV Safari/537.36"
+    userAgent: "Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) 108.0.5359.1/8.0 TV Safari/537.36"
     color: "#c4302b"
     keys:
       menu: ""

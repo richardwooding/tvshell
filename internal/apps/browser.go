@@ -176,6 +176,7 @@ func (b *Browser) connect(ctx context.Context) (context.Context, error) {
 			if err := chromedp.Do(shellCtx); err != nil {
 				return nil, fmt.Errorf("attach shell tab: %w", err)
 			}
+			b.closeStrays(shellCtx, targets, t.ID)
 			return shellCtx, nil
 		}
 	}
@@ -185,6 +186,23 @@ func (b *Browser) connect(ctx context.Context) (context.Context, error) {
 		return nil, fmt.Errorf("open shell tab: %w", err)
 	}
 	return shellCtx, nil
+}
+
+// closeStrays closes app tabs left over from an earlier tvshelld (after a
+// daemon restart): tvshelld no longer knows them, so they would only use
+// memory in the background.
+func (b *Browser) closeStrays(ctx context.Context, targets []devtoolsTarget, shellID string) {
+	for _, t := range targets {
+		if t.Type != "page" || t.ID == shellID {
+			continue
+		}
+		if !strings.HasPrefix(t.URL, "http://") && !strings.HasPrefix(t.URL, "https://") {
+			continue
+		}
+		if _, err := chromedp.CallBrowser(ctx, target.CloseTarget, target.CloseTargetParams{TargetID: target.ID(t.ID)}); err == nil {
+			b.log.Info("closed leftover tab", "url", t.URL)
+		}
+	}
 }
 
 func listTargets(ctx context.Context, base string) ([]devtoolsTarget, error) {

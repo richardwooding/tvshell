@@ -6,7 +6,7 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "https://github.com/richardwooding/tvshell.git",
+    "url": "git+https://github.com/richardwooding/tvshell.git",
     "directory": "web/widget-sdk"
   },
   "exports": {

@@ -77,7 +77,7 @@ test.beforeAll(async () => {
       res.end(bundle);
     } else if (url === "/dl/widget.zip.sha256") {
       res.end(`${sum}  widget.zip\n`);
-    } else if (url === "/app") {
+    } else if (url === "/app" || url === "/app?page=2") {
       seenUserAgents.push(req.headers["user-agent"] ?? "");
       res.setHeader("Content-Type", "text/html");
       res.end(
@@ -106,7 +106,7 @@ test.beforeAll(async () => {
   mkdirSync(state, { recursive: true });
   writeFileSync(
     join(state, "apps.yaml"),
-    `apps:\n  - id: testapp\n    name: Test App\n    url: ${fakeURL}/app\n    userAgent: TVShellTest/1.0\n`,
+    `apps:\n  - id: testapp\n    name: Test App\n    url: ${fakeURL}/app\n    userAgent: TVShellTest/1.0\n    keys:\n      back: BrowserBack\n`,
   );
   const config = join(tmp, "config.yaml");
   writeFileSync(
@@ -247,6 +247,24 @@ test("text typed on a phone fills in a sign-in form in the app", async () => {
 
   await api("POST", "/api/remote", { action: "home" });
   await expect.poll(async () => (await api("GET", "/api/info")).foreground).toBe("");
+});
+
+test("Back on an app's first page goes home, and relaunching shows the app", async () => {
+  await api("POST", "/api/apps/testapp/launch");
+  const app = await waitForPage((u) => u.includes("/app"));
+  await app.goto(`${fakeURL}/app?page=2`); // a page inside the app
+  await api("POST", "/api/remote", { action: "back" });
+  await expect(app).toHaveURL(`${fakeURL}/app`); // back within the app
+  expect((await api("GET", "/api/info")).foreground).toBe("testapp");
+
+  await api("POST", "/api/remote", { action: "back" }); // first page: leave the app
+  await expect.poll(async () => (await api("GET", "/api/info")).foreground).toBe("");
+  expect(app.url()).toBe(`${fakeURL}/app`); // not the blank page the tab started on
+
+  await api("POST", "/api/apps/testapp/launch");
+  await expect.poll(async () => (await api("GET", "/api/info")).foreground).toBe("testapp");
+  await expect(app.locator("h1")).toHaveText("Test app");
+  await api("POST", "/api/remote", { action: "home" });
 });
 
 test("the admin editor loads and shows the layout", async () => {

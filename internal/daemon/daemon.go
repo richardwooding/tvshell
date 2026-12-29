@@ -268,10 +268,26 @@ func (d *Daemon) execute(t actions.Trigger) {
 	if d.browser != nil {
 		if app, ok := d.browser.ForegroundApp(); ok {
 			overrides = app.Keys
+			// Apps whose Back is browser history: on the app's first page,
+			// Back leaves the app for the home screen instead of going to
+			// the blank page the tab started on.
+			if t.Action == actions.Back && overrides[actions.Back] == "BrowserBack" && d.browser.AtAppStart() {
+				d.log.Info("home", "source", t.Source, "reason", "back on the app's first page")
+				if err := d.Home(); err != nil {
+					d.log.Warn("home failed", "err", err)
+				}
+				return
+			}
 		}
 	}
 	k, ok := keys.Resolve(t.Action, overrides)
 	if !ok || d.sink == nil {
+		return
+	}
+	if k.Key == "BrowserBack" && d.browser != nil {
+		if err := d.browser.GoBack(); err != nil {
+			d.log.Warn("back failed", "err", err)
+		}
 		return
 	}
 	if err := d.sink.Tap(k); err != nil {

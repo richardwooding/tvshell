@@ -298,6 +298,11 @@ func (b *Browser) Launch(app App) error {
 		if err := activate(t.ctx); err == nil {
 			b.touch(app.ID)
 			b.setForeground(app.ID)
+			// A tab that ended up on a blank or error page (e.g. Back went
+			// past the app's first page) loads the app again.
+			if !isWeb(currentURL(t.ctx)) {
+				go b.navigate(t.ctx, app)
+			}
 			return nil
 		}
 		b.closeTab(app.ID) // tab died; reopen it
@@ -326,16 +331,71 @@ func (b *Browser) Launch(app App) error {
 	b.evict(app.ID)
 
 	// Navigation can take a while on a Pi; don't block the caller on it.
-	go func() {
-		res, err := chromedp.Call(ctx, page.Navigate, page.NavigateParams{URL: app.URL})
-		if err == nil && res.ErrorText != "" {
-			err = errors.New(res.ErrorText)
-		}
-		if err != nil && ctx.Err() == nil {
-			b.log.Warn("app navigation failed", "app", app.ID, "err", err)
-		}
-	}()
+	go b.navigate(ctx, app)
 	return nil
+}
+
+func (b *Browser) navigate(ctx context.Context, app App) {
+	res, err := chromedp.Call(ctx, page.Navigate, page.NavigateParams{URL: app.URL})
+	if err == nil && res.ErrorText != "" {
+		err = errors.New(res.ErrorText)
+	}
+	if err != nil && ctx.Err() == nil {
+		b.log.Warn("app navigation failed", "app", app.ID, "err", err)
+	}
+}
+
+// AtAppStart reports whether the app in front is on its first page: going
+// back in the browser would leave the app (every tab starts on about:blank,
+// which shows as a white screen).
+func (b *Browser) AtAppStart() bool {
+	ctx, cancel, err := b.foregroundCtx()
+	if err != nil {
+		return false
+	}
+	defer cancel()
+	h, err := chromedp.Call(ctx, page.GetNavigationHistory, cdp.Empty{})
+	if err != nil || int(h.CurrentIndex) >= len(h.Entries) {
+		return false
+	}
+	i := int(h.CurrentIndex)
+	return i == 0 || !isWeb(h.Entries[i-1].URL)
+}
+
+// GoBack goes back one page in the app in front's history, like the
+// browser's back button. Injecting the BrowserBack key does the same on
+// Linux but not on every platform.
+func (b *Browser) GoBack() error {
+	ctx, cancel, err := b.foregroundCtx()
+	if err != nil {
+		return err
+	}
+	defer cancel()
+	h, err := chromedp.Call(ctx, page.GetNavigationHistory, cdp.Empty{})
+	if err != nil {
+		return err
+	}
+	i := int(h.CurrentIndex)
+	if i <= 0 || i >= len(h.Entries) {
+		return nil
+	}
+	_, err = chromedp.Call(ctx, page.NavigateToHistoryEntry, page.NavigateToHistoryEntryParams{EntryID: h.Entries[i-1].ID})
+	return err
+}
+
+// currentURL is the URL of a tab's current history entry, or "".
+func currentURL(tabCtx context.Context) string {
+	ctx, cancel := context.WithTimeout(tabCtx, 2*time.Second)
+	defer cancel()
+	h, err := chromedp.Call(ctx, page.GetNavigationHistory, cdp.Empty{})
+	if err != nil || int(h.CurrentIndex) >= len(h.Entries) || h.CurrentIndex < 0 {
+		return ""
+	}
+	return h.Entries[h.CurrentIndex].URL
+}
+
+func isWeb(u string) bool {
+	return strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")
 }
 
 func (b *Browser) touch(id string) {

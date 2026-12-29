@@ -183,6 +183,10 @@ func (b *Browser) connect(ctx context.Context) (context.Context, error) {
 				return nil, fmt.Errorf("attach shell tab: %w", err)
 			}
 			b.closeStrays(shellCtx, targets, t.ID)
+			// Whatever was in front may have just been closed: show the shell.
+			if err := activate(shellCtx); err != nil {
+				b.log.Warn("could not bring the shell to the front", "err", err)
+			}
 			return shellCtx, nil
 		}
 	}
@@ -195,14 +199,15 @@ func (b *Browser) connect(ctx context.Context) (context.Context, error) {
 }
 
 // closeStrays closes app tabs left over from an earlier tvshelld (after a
-// daemon restart): tvshelld no longer knows them, so they would only use
-// memory in the background.
+// daemon restart), including blank ones: tvshelld no longer knows them,
+// so they would only use memory, or show as a white screen if Chromium
+// brought one to the front.
 func (b *Browser) closeStrays(ctx context.Context, targets []devtoolsTarget, shellID string) {
 	for _, t := range targets {
 		if t.Type != "page" || t.ID == shellID {
 			continue
 		}
-		if !strings.HasPrefix(t.URL, "http://") && !strings.HasPrefix(t.URL, "https://") {
+		if !isWeb(t.URL) && t.URL != "about:blank" {
 			continue
 		}
 		if _, err := chromedp.CallBrowser(ctx, target.CloseTarget, target.CloseTargetParams{TargetID: target.ID(t.ID)}); err == nil {

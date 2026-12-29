@@ -77,6 +77,26 @@ test.beforeAll(async () => {
       res.end(bundle);
     } else if (url === "/dl/widget.zip.sha256") {
       res.end(`${sum}  widget.zip\n`);
+    } else if (url === "/rows") {
+      // A Netflix-like page: a menu, then a full-width row of 12 titles of which 4 fit,
+      // paged by a transparent "next" arrow at the row's edge.
+      res.setHeader("Content-Type", "text/html");
+      const cards = Array.from({ length: 12 }, (_, i) => `<a href="#t${i}" class="card">T${i}</a>`).join("");
+      res.end(`<!doctype html><title>Rows</title><style>
+        body { margin: 0; } nav a { display: inline-block; width: 120px; height: 40px; margin: 8px; }
+        .row { position: relative; overflow: hidden; width: 100vw; height: 160px; margin-top: 40px; }
+        .track { display: flex; gap: 10px; transition: transform .2s; }
+        .card { flex: none; width: calc((100vw - 30px) / 4); height: 140px; background: #345; }
+        .next { position: absolute; right: 0; top: 40px; width: 28px; height: 56px; opacity: 0; }
+      </style><nav><a href="#home">Home</a><a href="#shows">Shows</a></nav>
+      <div class="row"><div class="track">${cards}</div><button class="next" aria-label="See more titles"></button></div>
+      <script>
+        let page = 0;
+        document.querySelector(".next").onclick = () => {
+          page = Math.min(page + 1, 2);
+          document.querySelector(".track").style.transform = "translateX(calc(" + -page + " * (100vw + 10px)))";
+        };
+      </script>`);
     } else if (url === "/app" || url === "/app?page=2") {
       seenUserAgents.push(req.headers["user-agent"] ?? "");
       res.setHeader("Content-Type", "text/html");
@@ -107,7 +127,7 @@ test.beforeAll(async () => {
   mkdirSync(state, { recursive: true });
   writeFileSync(
     join(state, "apps.yaml"),
-    `apps:\n  - id: testapp\n    name: Test App\n    url: ${fakeURL}/app\n    userAgent: TVShellTest/1.0\n    assist: true\n    keys:\n      back: BrowserBack\n`,
+    `apps:\n  - id: rows\n    name: Rows\n    url: ${fakeURL}/rows\n    assist: true\n    hidden: true\n  - id: testapp\n    name: Test App\n    url: ${fakeURL}/app\n    userAgent: TVShellTest/1.0\n    assist: true\n    keys:\n      back: BrowserBack\n`,
   );
   const config = join(tmp, "config.yaml");
   writeFileSync(
@@ -287,6 +307,26 @@ test("the TV helper hides the pointer, rings the selection and closes hover on l
 
   await app.locator("#email").focus(); // the selection moves on
   await expect(card).toHaveAttribute("data-left", "1");
+  await api("POST", "/api/remote", { action: "home" });
+});
+
+test("the TV helper's arrow navigation walks rows and pages them", async () => {
+  await api("POST", "/api/apps/rows/launch");
+  const page = await waitForPage((u) => u.endsWith("/rows"));
+  await expect(page.locator(".card")).toHaveCount(12);
+  const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim());
+  const press = async (action: string, expected: string) => {
+    await api("POST", "/api/remote", { action });
+    await expect.poll(focused).toBe(expected);
+  };
+  await press("down", "Home"); // nothing selected: start top-left
+  await press("right", "Shows");
+  await press("down", "T0"); // into the row
+  await press("right", "T1");
+  await press("right", "T2");
+  await press("right", "T3");
+  await press("right", "T4"); // the row pages via its hidden arrow
+  await press("up", "Shows"); // the menu item nearest above T4
   await api("POST", "/api/remote", { action: "home" });
 });
 

@@ -43,6 +43,10 @@ nfpms:
         dst: /usr/lib/udev/rules.d/70-tvshell.rules
       - src: image/files/modules-load.conf
         dst: /usr/lib/modules-load.d/tvshell.conf
+      - src: image/files/cursor/blank
+        dst: /usr/share/icons/tvshell-hidden/cursors/left_ptr
+      - src: image/files/cursor/index.theme
+        dst: /usr/share/icons/tvshell-hidden/index.theme
       - src: image/files/config.yaml
         dst: /etc/tvshell/config.yaml
         type: config|noreplace

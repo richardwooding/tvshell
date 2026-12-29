@@ -49,5 +49,6 @@ exec chromium \
   --overscroll-history-navigation=0 \
   --disable-pinch \
   --enable-spatial-navigation \
+  --hide-scrollbars \
   --password-store=basic \
   "$URL"

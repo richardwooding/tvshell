@@ -20,6 +20,9 @@ StandardError=journal
 UtmpIdentifier=tty1
 UtmpMode=user
 Environment=XDG_SESSION_TYPE=wayland
+# Invisible pointer (theme installed by the package): there is no mouse on
+# a TV, but some remotes and keyboards include one.
+Environment=XCURSOR_THEME=tvshell-hidden
 ExecStart=/usr/bin/cage -s -d -- /usr/lib/tvshell/kiosk.sh
 Restart=always
 RestartSec=1

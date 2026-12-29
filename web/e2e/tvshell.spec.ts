@@ -83,7 +83,8 @@ test.beforeAll(async () => {
       res.end(
         "<!doctype html><title>Test app</title><h1>Test app</h1>" +
           `<form onsubmit="event.preventDefault(); document.title = 'signed in'">` +
-          '<input id="email"><input id="password" type="password"><button>Sign in</button></form>',
+          '<input id="email"><input id="password" type="password"><button>Sign in</button></form>' +
+          '<button id="card" data-left="0" onmouseleave="this.dataset.left++">Card</button>',
       );
     } else {
       res.statusCode = 404;
@@ -106,7 +107,7 @@ test.beforeAll(async () => {
   mkdirSync(state, { recursive: true });
   writeFileSync(
     join(state, "apps.yaml"),
-    `apps:\n  - id: testapp\n    name: Test App\n    url: ${fakeURL}/app\n    userAgent: TVShellTest/1.0\n    keys:\n      back: BrowserBack\n`,
+    `apps:\n  - id: testapp\n    name: Test App\n    url: ${fakeURL}/app\n    userAgent: TVShellTest/1.0\n    assist: true\n    keys:\n      back: BrowserBack\n`,
   );
   const config = join(tmp, "config.yaml");
   writeFileSync(
@@ -264,6 +265,28 @@ test("Back on an app's first page goes home, and relaunching shows the app", asy
   await api("POST", "/api/apps/testapp/launch");
   await expect.poll(async () => (await api("GET", "/api/info")).foreground).toBe("testapp");
   await expect(app.locator("h1")).toHaveText("Test app");
+  await api("POST", "/api/remote", { action: "home" });
+});
+
+test("the TV helper hides the pointer, rings the selection and closes hover on leave", async () => {
+  await api("POST", "/api/apps/testapp/launch");
+  const app = await waitForPage((u) => u.includes("/app"));
+  await expect(app.locator("h1")).toHaveText("Test app");
+  await expect.poll(() => app.evaluate(() => getComputedStyle(document.body).cursor)).toBe("none");
+
+  const card = app.locator("#card");
+  await card.focus();
+  const ring = app.locator("#tvshell-focus-ring");
+  await expect(ring).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [r, c] = [await ring.boundingBox(), await card.boundingBox()];
+      return !!r && !!c && r.x < c.x && r.y < c.y && r.x + r.width > c.x + c.width && r.y + r.height > c.y + c.height;
+    })
+    .toBe(true);
+
+  await app.locator("#email").focus(); // the selection moves on
+  await expect(card).toHaveAttribute("data-left", "1");
   await api("POST", "/api/remote", { action: "home" });
 });
 

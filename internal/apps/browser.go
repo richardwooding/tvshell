@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +23,11 @@ import (
 
 	"github.com/richardwooding/tvshell/internal/keys"
 )
+
+// assistJS is the TV helper loaded into apps with Assist set.
+//
+//go:embed assist.js
+var assistJS string
 
 // BrowserMode selects how tvshelld gets a browser.
 type BrowserMode string
@@ -303,6 +309,9 @@ func (b *Browser) Launch(app App) error {
 			if !isWeb(currentURL(t.ctx)) {
 				go b.navigate(t.ctx, app)
 			}
+			if app.Assist {
+				go parkPointer(t.ctx)
+			}
 			return nil
 		}
 		b.closeTab(app.ID) // tab died; reopen it
@@ -320,6 +329,14 @@ func (b *Browser) Launch(app App) error {
 		cancel()
 		return fmt.Errorf("open tab for %s: %w", app.ID, err)
 	}
+	if app.Assist {
+		run := true
+		if _, err := chromedp.Call(ctx, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{
+			Source: assistJS, WorldName: "tvshell", RunImmediately: &run,
+		}); err != nil {
+			b.log.Warn("tv helper not loaded", "app", app.ID, "err", err)
+		}
+	}
 	if err := activate(ctx); err != nil {
 		cancel()
 		return err
@@ -331,8 +348,30 @@ func (b *Browser) Launch(app App) error {
 	b.evict(app.ID)
 
 	// Navigation can take a while on a Pi; don't block the caller on it.
-	go b.navigate(ctx, app)
+	go func() {
+		b.navigate(ctx, app)
+		if app.Assist {
+			parkPointer(ctx)
+		}
+	}()
 	return nil
+}
+
+// parkPointer moves the (invisible) mouse pointer to the bottom-right
+// corner of a tab, where the TV helper ignores it, so it can't sit on a
+// title and open hover previews.
+func parkPointer(tabCtx context.Context) {
+	ctx, cancel := context.WithTimeout(tabCtx, 3*time.Second)
+	defer cancel()
+	m, err := chromedp.Call(ctx, page.GetLayoutMetrics, cdp.Empty{})
+	if err != nil || m.CSSLayoutViewport == nil {
+		return
+	}
+	x := float64(m.CSSLayoutViewport.ClientWidth) - 1
+	y := float64(m.CSSLayoutViewport.ClientHeight) - 1
+	_, _ = chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+		Type: input.DispatchMouseEventTypeMouseMoved, X: x, Y: y,
+	})
 }
 
 func (b *Browser) navigate(ctx context.Context, app App) {

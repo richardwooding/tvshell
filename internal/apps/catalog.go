@@ -30,6 +30,10 @@ type App struct {
 	// swallows the action.
 	Keys   map[actions.Action]string `yaml:"keys,omitempty" json:"keys,omitempty"`
 	Hidden bool                      `yaml:"hidden,omitempty" json:"hidden,omitempty"`
+	// Assist loads tvshell's TV helper into the app: hidden pointer, no
+	// hover pop-ups from a parked pointer, a large focus ring. For sites
+	// built for a mouse.
+	Assist bool `yaml:"assist,omitempty" json:"assist,omitempty"`
 }
 
 type catalogFile struct {

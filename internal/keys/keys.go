@@ -22,6 +22,7 @@ var Named = map[string]Key{
 	"ArrowRight":         {Key: "ArrowRight", Code: "ArrowRight", VK: 39, Linux: 106},
 	"Enter":              {Key: "Enter", Code: "Enter", VK: 13, Text: "\r", Linux: 28},
 	"Escape":             {Key: "Escape", Code: "Escape", VK: 27, Linux: 1},
+	"Tab":                {Key: "Tab", Code: "Tab", VK: 9, Linux: 15},
 	"Backspace":          {Key: "Backspace", Code: "Backspace", VK: 8, Linux: 14},
 	"Space":              {Key: " ", Code: "Space", VK: 32, Text: " ", Linux: 57},
 	"PageUp":             {Key: "PageUp", Code: "PageUp", VK: 33, Linux: 104},

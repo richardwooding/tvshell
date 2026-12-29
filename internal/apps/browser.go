@@ -453,8 +453,20 @@ func (b *Browser) alive() bool {
 	return err == nil
 }
 
-// Tap sends a key press and release to the foreground tab.
-func (b *Browser) Tap(k keys.Key) error {
+// InsertText types text into the focused element of the foreground tab, as
+// an on-screen keyboard or IME would.
+func (b *Browser) InsertText(text string) error {
+	ctx, cancel, err := b.foregroundCtx()
+	if err != nil {
+		return err
+	}
+	defer cancel()
+	_, err = chromedp.Call(ctx, input.InsertText, input.InsertTextParams{Text: text})
+	return err
+}
+
+// foregroundCtx returns a short-lived context for the tab in front.
+func (b *Browser) foregroundCtx() (context.Context, context.CancelFunc, error) {
 	b.mu.Lock()
 	ctx := b.shellCtx
 	if t, ok := b.tabs[b.foreground]; ok {
@@ -462,9 +474,18 @@ func (b *Browser) Tap(k keys.Key) error {
 	}
 	b.mu.Unlock()
 	if ctx == nil {
-		return errors.New("browser not started")
+		return nil, nil, errors.New("browser not started")
 	}
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	return ctx, cancel, nil
+}
+
+// Tap sends a key press and release to the foreground tab.
+func (b *Browser) Tap(k keys.Key) error {
+	ctx, cancel, err := b.foregroundCtx()
+	if err != nil {
+		return err
+	}
 	defer cancel()
 	ev := input.DispatchKeyEventParams{
 		Key: k.Key, Code: k.Code,

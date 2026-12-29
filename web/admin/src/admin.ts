@@ -47,6 +47,8 @@ export class TvAdmin extends LitElement {
   private error = "";
   private wallpapers: WallpaperItem[] = [];
   private info?: Info;
+  private typeText = "";
+  private typeHidden = false;
   private ws?: WebSocket;
 
   protected createRenderRoot() {
@@ -195,6 +197,16 @@ export class TvAdmin extends LitElement {
 
   private remote(action: string) {
     void api.send("POST", "/api/remote", { action }).catch((e) => this.fail(e));
+  }
+
+  /** Types into the focused field on the TV, then presses key if given. */
+  private typeOnTV(key: "" | "Enter" | "Tab" | "Backspace", withText = true) {
+    const text = withText ? this.typeText : "";
+    if (!text && !key) return;
+    void this.run(async () => {
+      await api.send("POST", "/api/remote/text", { text, key });
+      if (withText) this.typeText = "";
+    });
   }
 
   private onRemoteKey = (e: KeyboardEvent) => {
@@ -450,6 +462,52 @@ export class TvAdmin extends LitElement {
     const b = (action: string, label: string, cls = "") =>
       html`<button class="key ${cls}" @click=${() => this.remote(action)}>${label}</button>`;
     return html`<section class="remote">
+      <div class="type">
+        <h3>Type on the TV</h3>
+        <p class="muted">
+          Use the remote to select a text box on the TV (for example the email box on a sign-in
+          page), then type here.
+        </p>
+        <input
+          type=${this.typeHidden ? "password" : "text"}
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="Text to type on the TV"
+          .value=${this.typeText}
+          @input=${(e: Event) => (this.typeText = (e.target as HTMLInputElement).value)}
+          @keydown=${(e: KeyboardEvent) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              this.typeOnTV("Enter");
+            }
+          }}
+        />
+        <label class="check">
+          <input
+            type="checkbox"
+            .checked=${this.typeHidden}
+            @change=${(e: Event) => {
+              this.typeHidden = (e.target as HTMLInputElement).checked;
+              this.requestUpdate();
+            }}
+          />
+          Hide what I type (for passwords)
+        </label>
+        <div class="row">
+          <button ?disabled=${this.busy} @click=${() => this.typeOnTV("")}>Send</button>
+          <button ?disabled=${this.busy} @click=${() => this.typeOnTV("Tab")}>Send, next box</button>
+          <button ?disabled=${this.busy} @click=${() => this.typeOnTV("Enter")}>Send + Enter</button>
+        </div>
+        <div class="row">
+          <button class="ghost" @click=${() => this.typeOnTV("Backspace", false)}>⌫ Delete</button>
+          <button class="ghost" @click=${() => this.typeOnTV("Tab", false)}>Next box</button>
+        </div>
+        <p class="muted small">
+          Text goes to the TV over your home network without encryption. Don't send passwords on
+          shared Wi-Fi.
+        </p>
+      </div>
       <div class="dpad">
         <span></span>${b("up", "▲")}<span></span> ${b("left", "◀")}${b("ok", "OK", "ok")}${b("right", "▶")}
         <span></span>${b("down", "▼")}<span></span>

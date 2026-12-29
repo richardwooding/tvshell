@@ -59,6 +59,10 @@ Holding a direction repeats it. The remote also works inside the streaming
 apps. Many TVs keep their remote's Home, Menu and colour buttons for
 themselves and never send them over HDMI-CEC; holding Back always works. Home and Power are handled by tvshell itself and never reach the apps.
 
+To sign in to Netflix, Disney+ or Prime Video without a keyboard, open the
+admin page on your phone, go to **Remote → Type on the TV**, select the
+text box on the TV with the remote, and type (or paste) on your phone.
+
 ## Develop
 
 You need Go 1.25+, Node 24+ and pnpm.

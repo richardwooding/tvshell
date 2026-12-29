@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"html"
 	"io"
 	"log/slog"
@@ -27,6 +28,17 @@ type fakeController struct {
 	mu       sync.Mutex
 	remote   []actions.Action
 	launched []string
+	typed    []string
+}
+
+func (f *fakeController) Type(text, key string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if key != "" {
+		text += "+" + key
+	}
+	f.typed = append(f.typed, text)
+	return nil
 }
 
 func (f *fakeController) Remote(a actions.Action) {
@@ -363,5 +375,38 @@ func TestPublicIP(t *testing.T) {
 		if got := publicIP(net.ParseIP(ip)); got != want {
 			t.Errorf("publicIP(%s) = %v, want %v", ip, got, want)
 		}
+	}
+}
+
+func TestRemoteText(t *testing.T) {
+	e := newEnv(t)
+	send := func(remote string, body any) int {
+		return e.do("POST", "/api/remote/text", remote, body, nil).Code
+	}
+	if c := send(tv, map[string]any{"text": "me@example.com"}); c != http.StatusNoContent {
+		t.Fatalf("type: %d", c)
+	}
+	if c := send(tv, map[string]any{"text": "pässwörd 🔑", "key": "Enter"}); c != http.StatusNoContent {
+		t.Fatalf("type with enter: %d", c)
+	}
+	if c := send(tv, map[string]any{"text": strings.Repeat("x", maxTypedText+1)}); c != http.StatusBadRequest {
+		t.Fatalf("too long: %d", c)
+	}
+	if c := send(tv, map[string]any{"key": "Tab"}); c != http.StatusNoContent {
+		t.Fatalf("key only: %d", c)
+	}
+	if c := send(tv, map[string]any{"key": "F12"}); c != http.StatusBadRequest {
+		t.Fatalf("key outside the allowlist: %d", c)
+	}
+	if c := send(tv, map[string]any{"text": "a\nb"}); c != http.StatusBadRequest {
+		t.Fatalf("control characters: %d", c)
+	}
+	// An unpaired browser on the LAN must not be able to type into the TV.
+	if c := send(lan, map[string]any{"text": "x"}); c != http.StatusUnauthorized {
+		t.Fatalf("unpaired LAN client: %d", c)
+	}
+	want := []string{"me@example.com", "pässwörd 🔑+Enter", "+Tab"}
+	if fmt.Sprint(e.ctl.typed) != fmt.Sprint(want) {
+		t.Fatalf("typed %q, want %q", e.ctl.typed, want)
 	}
 }

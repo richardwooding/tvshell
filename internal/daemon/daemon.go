@@ -314,6 +314,28 @@ func (d *Daemon) Remote(a actions.Action) {
 	d.router.Handle(actions.Edge{Action: a, Pressed: false, Source: actions.SourceRemote})
 }
 
+// Type enters text into the focused field on screen (the shell or the app
+// in front), then presses key (Enter, Tab or Backspace) if given. The text
+// is not logged: it is often a password.
+func (d *Daemon) Type(text, key string) error {
+	if d.browser == nil {
+		return errors.New("browser not ready")
+	}
+	if text != "" {
+		if err := d.browser.InsertText(text); err != nil {
+			return err
+		}
+	}
+	if key != "" {
+		k, ok := keys.Named[key]
+		if !ok {
+			return fmt.Errorf("unknown key %q", key)
+		}
+		return d.browser.Tap(k)
+	}
+	return nil
+}
+
 // Launch starts or resumes an app.
 func (d *Daemon) Launch(id string) error {
 	app, ok := d.catalog.Get(id)

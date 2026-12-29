@@ -15,8 +15,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/richardwooding/tvshell/internal/actions"
 	"github.com/richardwooding/tvshell/internal/apps"
@@ -28,6 +31,9 @@ import (
 // Controller is the daemon side the API drives.
 type Controller interface {
 	Remote(a actions.Action)
+	// Type enters text into the focused field of whatever is on screen,
+	// then presses key (one of TypingKeys) if it is not empty.
+	Type(text, key string) error
 	Launch(id string) error
 	Home() error
 	Foreground() string
@@ -121,6 +127,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/apps/{id}/launch", s.authed(s.launchApp))
 	m.HandleFunc("POST /api/home", s.authed(s.home))
 	m.HandleFunc("POST /api/remote", s.authed(s.remote))
+	m.HandleFunc("POST /api/remote/text", s.authed(s.remoteText))
 	m.HandleFunc("GET /api/widgets", s.authed(s.listWidgets))
 	m.HandleFunc("POST /api/widgets", s.authed(s.installWidget))
 	m.HandleFunc("DELETE /api/widgets/{id}", s.authed(s.removeWidget))
@@ -430,6 +437,48 @@ func (s *Server) remote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.opts.Controller.Remote(body.Action)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// TypingKeys are the keys the phone keyboard can press after its text:
+// submit, next field, and correct a mistake.
+var TypingKeys = []string{"Enter", "Tab", "Backspace"}
+
+// maxTypedText bounds what the phone keyboard can send in one go.
+const maxTypedText = 1000
+
+// remoteText types text from a paired phone or laptop into the TV, e.g. an
+// email address or password on a streaming service's sign-in page. The text
+// is never logged.
+func (s *Server) remoteText(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Text string `json:"text"`
+		Key  string `json:"key"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if !utf8.ValidString(body.Text) || utf8.RuneCountInString(body.Text) > maxTypedText {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("text must be valid UTF-8, at most %d characters", maxTypedText))
+		return
+	}
+	if strings.ContainsFunc(body.Text, func(r rune) bool { return unicode.IsControl(r) }) {
+		writeErr(w, http.StatusBadRequest, errors.New("text must not contain control characters"))
+		return
+	}
+	if body.Key != "" && !slices.Contains(TypingKeys, body.Key) {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("key must be one of %v", TypingKeys))
+		return
+	}
+	if body.Text == "" && body.Key == "" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err := s.opts.Controller.Type(body.Text, body.Key); err != nil {
+		writeErr(w, http.StatusServiceUnavailable, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

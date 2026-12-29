@@ -347,3 +347,37 @@ td.actions {
 .remote .row {
   justify-content: center;
 }
+
+/* Type on the TV */
+.type {
+  text-align: left;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #ffffff1f;
+}
+.type h3 {
+  margin: 0 0 4px;
+}
+.type input[type="text"],
+.type input[type="password"] {
+  width: 100%;
+  font-size: 1.1em;
+  padding: 10px;
+  margin: 8px 0;
+  box-sizing: border-box;
+}
+.type .check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.type .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.muted.small {
+  font-size: 0.85em;
+}

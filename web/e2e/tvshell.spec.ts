@@ -80,7 +80,11 @@ test.beforeAll(async () => {
     } else if (url === "/app") {
       seenUserAgents.push(req.headers["user-agent"] ?? "");
       res.setHeader("Content-Type", "text/html");
-      res.end("<!doctype html><title>Test app</title><h1>Test app</h1>");
+      res.end(
+        "<!doctype html><title>Test app</title><h1>Test app</h1>" +
+          `<form onsubmit="event.preventDefault(); document.title = 'signed in'">` +
+          '<input id="email"><input id="password" type="password"><button>Sign in</button></form>',
+      );
     } else {
       res.statusCode = 404;
       res.end();
@@ -222,6 +226,24 @@ test("apps launch in their own tab with their user agent, and Home returns", asy
   await expect(app.locator("h1")).toHaveText("Test app");
   expect(seenUserAgents).toContain("TVShellTest/1.0");
   expect((await api("GET", "/api/info")).foreground).toBe("testapp");
+
+  await api("POST", "/api/remote", { action: "home" });
+  await expect.poll(async () => (await api("GET", "/api/info")).foreground).toBe("");
+});
+
+test("text typed on a phone fills in a sign-in form in the app", async () => {
+  await api("POST", "/api/apps/testapp/launch");
+  const app = await waitForPage((u) => u.endsWith("/app"));
+  await app.locator("#email").focus(); // on a TV: selected with the remote
+
+  await api("POST", "/api/remote/text", { text: "me@example.com", key: "Tab" });
+  await api("POST", "/api/remote/text", { text: "pässwörd 🔑x" });
+  await api("POST", "/api/remote/text", { key: "Backspace" });
+  await api("POST", "/api/remote/text", { key: "Enter" });
+
+  await expect(app.locator("#email")).toHaveValue("me@example.com");
+  await expect(app.locator("#password")).toHaveValue("pässwörd 🔑");
+  await expect(app).toHaveTitle("signed in");
 
   await api("POST", "/api/remote", { action: "home" });
   await expect.poll(async () => (await api("GET", "/api/info")).foreground).toBe("");

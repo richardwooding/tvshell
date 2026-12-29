@@ -24,6 +24,22 @@ by GoReleaser from `files/` and `scripts/`) installs:
 - tvshelld has no network dependency, the UI is embedded in the binary, and
   the kiosk waits at most 5 s for the daemon (usually under 100 ms).
 
+## Picture size and overscan
+
+Many cheap TVs have a 1366×768 panel. The Pi 4 draws that width skewed, so
+when the TV's preferred mode is 1366×768 the installer sends 1360×768
+instead (`video=HDMI-A-1:1360x768M@60` in `cmdline.txt`). Then set the TV's
+picture size to **Unscaled**, **Just Scan**, **Screen Fit** or
+**Point-to-Point** so it neither crops nor blurs the edges.
+
+- A `video=` setting already in `cmdline.txt` is never changed.
+- To choose a mode when installing, run
+  `sudo TVSHELL_VIDEO=1920x1080@60 sh install.sh`.
+- To change it later, edit `video=...` in `/boot/firmware/cmdline.txt` and
+  reboot.
+- If the TV still crops the picture, the shell keeps its content about 4%
+  away from the edges anyway.
+
 ## Measuring
 
 ```sh

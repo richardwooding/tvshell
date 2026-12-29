@@ -32,6 +32,11 @@
       // player (/watch/...) should.
       player: /^\/watch\//,
     },
+    "www.primevideo.com": {
+      // Menus (account and "Sign In", language, categories) open only on
+      // hover: hover whatever is selected, as a mouse would.
+      hoverOnFocus: true,
+    },
   };
   const site = SITES[location.hostname] || {};
 
@@ -277,14 +282,38 @@
     ring.style.height = `${r.height + 2 * pad}px`;
   };
 
-  // --- 5. leave the old element, centre the new one ------------------------
-  const leave = (el) => {
-    const init = { bubbles: true, cancelable: true, view: window, relatedTarget: document.body };
-    el.dispatchEvent(new PointerEvent("pointerout", init));
-    el.dispatchEvent(new MouseEvent("mouseout", init));
-    const once = { ...init, bubbles: false };
-    el.dispatchEvent(new PointerEvent("pointerleave", once));
-    el.dispatchEvent(new MouseEvent("mouseleave", once));
+  // --- 5. move "hover" with the selection, centre the new one --------------
+  // As a mouse moving from one element to the other would: out/over on the
+  // two, leave on what is left behind, enter (on hover sites) on what is
+  // entered. A menu stays open while the selection moves into it.
+  const chain = (el) => {
+    const list = [];
+    for (let x = el; x && x !== document.documentElement; x = x.parentElement) list.push(x);
+    return list;
+  };
+  const fire = (el, Ctor, type, bubbles, related) =>
+    el.dispatchEvent(new Ctor(type, { bubbles, cancelable: true, view: window, relatedTarget: related }));
+  const moveHover = (from, to) => {
+    const enter = !!(to && site.hoverOnFocus);
+    if (from) {
+      const rel = enter ? to : document.body;
+      fire(from, PointerEvent, "pointerout", true, rel);
+      fire(from, MouseEvent, "mouseout", true, rel);
+      for (const x of chain(from)) {
+        if (enter && x.contains(to)) break;
+        fire(x, PointerEvent, "pointerleave", false, rel);
+        fire(x, MouseEvent, "mouseleave", false, rel);
+      }
+    }
+    if (enter) {
+      fire(to, PointerEvent, "pointerover", true, from);
+      fire(to, MouseEvent, "mouseover", true, from);
+      const entered = chain(to).filter((x) => !from || !x.contains(from)).reverse();
+      for (const x of entered) {
+        fire(x, PointerEvent, "pointerenter", false, from);
+        fire(x, MouseEvent, "mouseenter", false, from);
+      }
+    }
   };
   document.addEventListener(
     "focusin",
@@ -295,6 +324,7 @@
         if (r.top < innerHeight * 0.2 || r.bottom > innerHeight * 0.8) {
           el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
         }
+        if (!(e.relatedTarget instanceof Element)) moveHover(null, el);
       }
       place();
     },
@@ -303,7 +333,7 @@
   document.addEventListener(
     "focusout",
     (e) => {
-      if (e.target instanceof Element) leave(e.target);
+      if (e.target instanceof Element) moveHover(e.target, e.relatedTarget instanceof Element ? e.relatedTarget : null);
       requestAnimationFrame(place);
     },
     true,

@@ -20,6 +20,7 @@ import (
 	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/target"
+	"github.com/chromedp/cdproto/webauthn"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/remote"
 
@@ -383,6 +384,7 @@ func (b *Browser) openTab(shell context.Context, app App, background bool) (cont
 	}); err != nil {
 		b.log.Debug("background colour", "app", app.ID, "err", err)
 	}
+	noPasskeys(ctx, b.log, app.ID)
 	if app.UserAgent != "" {
 		if _, err := chromedp.Call(ctx, emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{UserAgent: app.UserAgent}); err != nil {
 			cancel()
@@ -683,4 +685,31 @@ func autoBackgroundApps() int {
 		return 2
 	}
 	return 1
+}
+
+// noPasskeys keeps sites from opening Chromium's passkey window, which the
+// remote cannot reach (it is browser UI, not page) and which cannot work
+// here anyway: there is no platform authenticator, and phone passkeys need
+// Bluetooth pairing. Passkey requests go to an empty virtual authenticator
+// with the window disabled. User presence is never confirmed, so nothing
+// can ever be registered on it; requests just wait, unseen, and sites offer
+// password or one-time-code sign-in instead.
+func noPasskeys(ctx context.Context, log *slog.Logger, appID string) {
+	ui := false
+	if _, err := chromedp.Call(ctx, webauthn.Enable, webauthn.EnableParams{EnableUI: &ui}); err != nil {
+		log.Debug("passkey blocker", "app", appID, "err", err)
+		return
+	}
+	if _, err := chromedp.Call(ctx, webauthn.AddVirtualAuthenticator, webauthn.AddVirtualAuthenticatorParams{
+		Options: &webauthn.VirtualAuthenticatorOptions{
+			Protocol:                    webauthn.AuthenticatorProtocolCtap2,
+			Transport:                   webauthn.AuthenticatorTransportInternal,
+			HasResidentKey:              true,
+			HasUserVerification:         true,
+			AutomaticPresenceSimulation: false,
+			IsUserVerified:              false,
+		},
+	}); err != nil {
+		log.Debug("passkey blocker", "app", appID, "err", err)
+	}
 }

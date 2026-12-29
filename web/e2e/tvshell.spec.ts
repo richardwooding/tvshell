@@ -77,7 +77,7 @@ test.beforeAll(async () => {
       res.end(bundle);
     } else if (url === "/dl/widget.zip.sha256") {
       res.end(`${sum}  widget.zip\n`);
-    } else if (url === "/rows") {
+    } else if (url === "/rows" || url === "/rows?passkey") {
       // A Netflix-like page: a menu, then a full-width row of 12 titles of which 4 fit,
       // paged by a transparent "next" arrow at the row's edge.
       res.setHeader("Content-Type", "text/html");
@@ -127,7 +127,7 @@ test.beforeAll(async () => {
   mkdirSync(state, { recursive: true });
   writeFileSync(
     join(state, "apps.yaml"),
-    `apps:\n  - id: rows\n    name: Rows\n    url: ${fakeURL}/rows\n    assist: true\n    hidden: true\n  - id: testapp\n    name: Test App\n    url: ${fakeURL}/app\n    userAgent: TVShellTest/1.0\n    assist: true\n    keys:\n      back: BrowserBack\n`,
+    `apps:\n  - id: passkey\n    name: Passkey\n    url: ${fakeURL.replace("127.0.0.1", "localhost")}/rows?passkey\n    hidden: true\n  - id: rows\n    name: Rows\n    url: ${fakeURL}/rows\n    assist: true\n    hidden: true\n  - id: testapp\n    name: Test App\n    url: ${fakeURL}/app\n    userAgent: TVShellTest/1.0\n    assist: true\n    keys:\n      back: BrowserBack\n`,
   );
   const config = join(tmp, "config.yaml");
   writeFileSync(
@@ -327,6 +327,25 @@ test("the TV helper's arrow navigation walks rows and pages them", async () => {
   await press("right", "T3");
   await press("right", "T4"); // the row pages via its hidden arrow
   await press("up", "Shows"); // the menu item nearest above T4
+  await api("POST", "/api/remote", { action: "home" });
+});
+
+test("app tabs never register or offer a passkey", async () => {
+  // localhost, not 127.0.0.1: an IP address can't be a WebAuthn site.
+  await api("POST", "/api/apps/passkey/launch");
+  const page = await waitForPage((u) => u.endsWith("/rows?passkey"));
+  const result = await page.evaluate(async () => {
+    const opts = { timeout: 1500, challenge: new Uint8Array(32) };
+    const create = navigator.credentials
+      .create({ publicKey: { ...opts, rp: { name: "t" }, user: { id: new Uint8Array(8), name: "u", displayName: "u" }, pubKeyCredParams: [{ type: "public-key", alg: -7 }] } })
+      .then(() => "created", (e) => e.name);
+    const get = navigator.credentials.get({ publicKey: opts }).then(() => "signed in", (e) => e.name);
+    return Promise.all([create, get]);
+  });
+  // Both fail (the error name varies by request); neither may succeed.
+  expect(result).not.toContain("created");
+  expect(result).not.toContain("signed in");
+  expect(result.every((r) => r.endsWith("Error"))).toBe(true);
   await api("POST", "/api/remote", { action: "home" });
 });
 

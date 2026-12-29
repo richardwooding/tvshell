@@ -22,6 +22,7 @@ let tmp: string;
 let daemon: ChildProcess;
 let fake: Server;
 let fakeURL: string;
+let latestHello = "v1.0.0";
 let context: BrowserContext;
 let shell: Page;
 let daemonLog = "";
@@ -61,13 +62,15 @@ test.beforeAll(async () => {
   const bundle = readFileSync(zip);
   const sum = createHash("sha256").update(bundle).digest("hex");
 
+  latestHello = "v1.0.0";
   fake = createServer((req, res) => {
     const url = req.url ?? "";
     if (url.startsWith("/repos/test/hello/releases/")) {
       res.setHeader("Content-Type", "application/json");
+      const tag = url.endsWith("/latest") ? latestHello : url.slice(url.lastIndexOf("/") + 1);
       res.end(
         JSON.stringify({
-          tag_name: "v1.0.0",
+          tag_name: tag,
           assets: [
             { name: "widget.zip", browser_download_url: `${fakeURL}/dl/widget.zip` },
             { name: "widget.zip.sha256", browser_download_url: `${fakeURL}/dl/widget.zip.sha256` },
@@ -379,6 +382,26 @@ test("app tabs never register or offer a passkey", async () => {
   expect(result).not.toContain("signed in");
   expect(result.every((r) => r.endsWith("Error"))).toBe(true);
   await api("POST", "/api/remote", { action: "home" });
+});
+
+test("the editor checks a widget for updates and updates it in place", async () => {
+  const admin = await context.newPage();
+  await admin.goto(`${DAEMON}/admin/`);
+  await admin.getByRole("button", { name: "Widgets" }).click();
+  const row = admin.locator("tr", { hasText: "io.github.richardwooding.hello" });
+  await row.getByRole("button", { name: "Check for update" }).click();
+  await expect(row.getByText("Up to date")).toBeVisible();
+
+  latestHello = "v1.1.0";
+  await admin.reload();
+  await admin.getByRole("button", { name: "Widgets" }).click();
+  await row.getByRole("button", { name: "Check for update" }).click();
+  await row.getByRole("button", { name: "Update to v1.1.0" }).click();
+  await expect(admin.locator(".banner.ok")).toContainText("updated to v1.1.0");
+  const installed = await api("GET", "/api/widgets");
+  expect(installed.find((w: { id: string }) => w.id === "io.github.richardwooding.hello").source).toContain("@v1.1.0");
+  latestHello = "v1.0.0";
+  await admin.close();
 });
 
 test("the admin editor loads and shows the layout", async () => {

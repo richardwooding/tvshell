@@ -46,6 +46,8 @@ export class TvAdmin extends LitElement {
   private message = "";
   private error = "";
   private wallpapers: WallpaperItem[] = [];
+  /** Latest release tag per installed widget, once checked. */
+  private latest: Record<string, string> = {};
   private info?: Info;
   private typeText = "";
   private typeHidden = false;
@@ -406,19 +408,37 @@ export class TvAdmin extends LitElement {
               <td><small>${w.source}</small></td>
               <td>${w.interactive ? "interactive" : ""}</td>
               <td class="actions">
-                <button
-                  class="ghost"
-                  @click=${() =>
-                    this.run(async () => {
-                      const r = await api.get<{ latest: string }>(`/api/widgets/${encodeURIComponent(w.id)}/latest`);
-                      this.message =
-                        r.latest.replace(/^v/, "") === w.version
-                          ? `${w.name} is up to date.`
-                          : `${w.name} ${r.latest} is available. Install ${w.source.replace(/@.*/, "")}@${r.latest} to update.`;
-                    })}
-                >
-                  Check for update
-                </button>
+                ${(() => {
+                  // The result shows here, by the button: a banner at the
+                  // top of the page is out of sight on a phone.
+                  const tag = this.latest[w.id];
+                  if (tag === undefined) {
+                    return html`<button
+                      class="ghost"
+                      ?disabled=${this.busy}
+                      @click=${() =>
+                        this.run(async () => {
+                          const r = await api.get<{ latest: string }>(`/api/widgets/${encodeURIComponent(w.id)}/latest`);
+                          this.latest = { ...this.latest, [w.id]: r.latest };
+                        })}
+                    >
+                      Check for update
+                    </button>`;
+                  }
+                  if (tag.replace(/^v/, "") === w.version) return html`<span class="muted">Up to date</span>`;
+                  return html`<button
+                    ?disabled=${this.busy}
+                    @click=${() =>
+                      this.run(async () => {
+                        await api.send("POST", "/api/widgets", { ref: `${w.source.replace(/@.*/, "")}@${tag}` });
+                        this.state!.widgets = await api.get("/api/widgets");
+                        const { [w.id]: _, ...rest } = this.latest;
+                        this.latest = rest;
+                      }, `${w.name} updated to ${tag}. The TV shows the new version now.`)}
+                  >
+                    Update to ${tag}
+                  </button>`;
+                })()}
                 <button
                   class="danger"
                   @click=${() =>

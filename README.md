@@ -56,7 +56,8 @@ the hostname to `tvshell`, and tunes the boot. Configuration lives in
 | Menu | Menu | Start | Context-menu key |
 
 Holding a direction repeats it. The remote also works inside the streaming
-apps. Home and Power are handled by tvshell itself and never reach the apps.
+apps. Many TVs keep their remote's Home, Menu and colour buttons for
+themselves and never send them over HDMI-CEC; holding Back always works. Home and Power are handled by tvshell itself and never reach the apps.
 
 ## Develop
 

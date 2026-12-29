@@ -249,6 +249,7 @@ func (d *Daemon) dispatch(ctx context.Context) {
 func (d *Daemon) execute(t actions.Trigger) {
 	switch t.Action {
 	case actions.Home:
+		d.log.Info("home", "source", t.Source, "long_press", t.Long)
 		if err := d.Home(); err != nil {
 			d.log.Warn("home failed", "err", err)
 		}

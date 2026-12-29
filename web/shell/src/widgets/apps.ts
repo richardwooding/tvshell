@@ -5,7 +5,11 @@ import type { App } from "../types";
 export function appsRow(apps: App[], settings: Record<string, unknown> = {}) {
   const title = typeof settings.title === "string" ? settings.title : "Apps";
   return html`<div class="apps">
-    ${title ? html`<div class="apps-title">${title}</div>` : ""}
+    ${title
+      ? html`<div class="apps-title">
+          ${title}<span class="apps-hint">Hold Back in an app to come back here</span>
+        </div>`
+      : ""}
     <div class="apps-row">
       ${apps.map(
         (a) => html`<div

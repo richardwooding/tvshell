@@ -8,10 +8,12 @@
 apps:
   - id: youtube
     name: YouTube
-    # The leanback TV UI. It is only served to TV user agents, and older
-    # ones (Tizen 6.0) get an "update your device" warning.
+    # The leanback TV UI, served only to TV user agents. YouTube picks
+    # thumbnail sizes by device: as Android TV (Cobalt) it sends 640x360
+    # where Samsung Tizen gets 320x180, and Tizen 6.0 also gets an
+    # "update your device" warning.
     url: https://www.youtube.com/tv
-    userAgent: "Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) 108.0.5359.1/8.0 TV Safari/537.36"
+    userAgent: "Mozilla/5.0 (Linux armeabi-v7a; Android 12) Cobalt/25.lts.30.1034943-gold (unlike Gecko) v8/8.8.278.17-jit gles Starboard/15, Google_ATV_arm64_2024/STT1.231215.001 (Google, Chromecast, Wireless) com.google.android.youtube.tv/5.30.301"
     color: "#c4302b"
     keys:
       menu: ""

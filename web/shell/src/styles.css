@@ -231,3 +231,9 @@ tv-widget-frame.entered {
   opacity: 0.6;
   font-size: 1.1vw;
 }
+
+.apps-hint {
+  margin-left: 1.2vw;
+  font-size: 1vw;
+  opacity: 0.6;
+}

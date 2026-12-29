@@ -2,7 +2,10 @@
 Description=tvshell kiosk (cage + Chromium on tty1)
 Documentation=https://github.com/richardwooding/tvshell
 Wants=tvshelld.service
-After=tvshelld.service systemd-user-sessions.service
+# Not after systemd-user-sessions: that waits for the network, and the home
+# screen must not wait for Wi-Fi (it cost ~3 s per boot). PAM here only
+# opens a session; the nologin check is in the auth stage, which is unused.
+After=tvshelld.service
 Conflicts=getty@tty1.service
 After=getty@tty1.service
 

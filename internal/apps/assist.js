@@ -33,9 +33,15 @@
       player: /^\/watch\//,
     },
     "www.primevideo.com": {
-      // Menus (account and "Sign In", language, categories) open only on
-      // hover: hover whatever is selected, as a mouse would.
-      hoverOnFocus: true,
+      // Menus (account and "Sign In", categories, My Stuff) open only on
+      // hover: hover what is selected in the top bar, as a mouse would.
+      // Not titles: a hovered title grows over its neighbours.
+      hover: "[data-testid^='pv-nav']",
+      // Each row's own paging buttons: used to page, never selected.
+      next: "[data-testid='right-arrow']",
+      prev: "[data-testid='left-arrow']",
+      // Extra stops in and above rows.
+      skip: "[data-testid='see-more'], [data-testid='details-icon'], [data-testid='draper-player-link']",
     },
   };
   const site = SITES[location.hostname] || {};
@@ -108,8 +114,10 @@
 
   const candidates = (root) => {
     const out = [];
+    const skip = [site.skip, site.next, site.prev].filter(Boolean).join(", ");
     for (const el of root.querySelectorAll(FOCUSABLE)) {
       if (el.disabled || el === ring) continue;
+      if (skip && el.closest(skip)) continue;
       const r = el.getBoundingClientRect();
       if (!visible(el, r) || r.width < MIN_W || r.height < MIN_H) continue;
       // Skip an element whose focusable child is also a candidate.
@@ -125,7 +133,6 @@
     const horizontal = dir === "left" || dir === "right";
     const sign = dir === "right" || dir === "down" ? 1 : -1;
     const cx = (r) => r.left + r.width / 2;
-    const cy = (r) => r.top + r.height / 2;
     let best = null;
     let bestScore = Infinity;
     if (horizontal) {
@@ -133,14 +140,20 @@
       for (const c of cands) {
         const d = (cx(c.r) - cx(cur)) * sign;
         if (d <= 2) continue;
-        const ov = overlap(cur.top, cur.bottom, c.r.top, c.r.bottom) / Math.min(cur.height, c.r.height);
-        if (ov < 0.5) continue;
+        // Mostly level with each other, and not a small item beside a big
+        // one behind it (a menu bar over a full-width banner).
+        const ov = overlap(cur.top, cur.bottom, c.r.top, c.r.bottom);
+        if (ov < Math.min(cur.height, c.r.height) * 0.5 || ov < Math.max(cur.height, c.r.height) * 0.3) continue;
         if (d < bestScore) [best, bestScore] = [c, d];
       }
       return best;
     }
     // Up/down: the nearest row in that direction, then the closest in x.
-    const ahead = cands.filter((c) => (cy(c.r) - cy(cur)) * sign > Math.min(cur.height, c.r.height) / 2);
+    // Above or below by centre; never a backdrop the current item sits on
+    // (a banner behind the menu bar).
+    const cy = (r) => r.top + r.height / 2;
+    const behind = (r) => r.left <= cur.left + 2 && r.right >= cur.right - 2 && r.top <= cur.top + 2 && r.bottom >= cur.bottom - 2;
+    const ahead = cands.filter((c) => (cy(c.r) - cy(cur)) * sign > Math.min(cur.height, c.r.height) / 2 && !behind(c.r));
     if (!ahead.length) return null;
     const rowDist = (c) => Math.max(0, sign > 0 ? c.r.top - cur.bottom : cur.top - c.r.bottom);
     const nearest = Math.min(...ahead.map(rowDist));
@@ -155,7 +168,20 @@
   // A row's own "next"/"previous" arrow, for when the row continues
   // off-screen. It sits at the screen edge of the row, often on top of the
   // half-visible last title.
-  const rowArrow = (cur, dir) => {
+  const rowArrow = (cur, dir, el) => {
+    const pager = dir === "right" ? site.next : site.prev;
+    if (pager && el) {
+      // The site's own button, in the nearest container that has one.
+      for (let x = el.parentElement, i = 0; x && i < 10; x = x.parentElement, i++) {
+        const b = x.querySelector(pager);
+        if (!b) continue;
+        // It must belong to this row: level with the selection.
+        const r = b.getBoundingClientRect();
+        if (overlap(cur.top, cur.bottom, r.top, r.bottom) < Math.min(cur.height, r.height) * 0.5) return null;
+        return b.disabled || b.getAttribute("aria-disabled") === "true" ? null : b;
+      }
+      return null;
+    }
     let best = null;
     for (const el of scope().querySelectorAll("button, [role='button']")) {
       const r = el.getBoundingClientRect();
@@ -223,23 +249,40 @@
     const horizontal = dir === "left" || dir === "right";
     // A title mostly off the edge of its row: page the row instead.
     const onScreen = (r) => overlap(0, innerWidth, r.left, r.right) / r.width;
-    const paged = horizontal && (!next || onScreen(next.r) < 0.5) && rowArrow(curRect, dir);
+    const paged = horizontal && (!next || onScreen(next.r) < 0.5) && rowArrow(curRect, dir, cur);
     if (next && !paged) {
       focusEl(next.el);
       return;
     }
     if (horizontal) {
       // End of the visible part of a row: page the row, then carry on.
-      const arrow = rowArrow(curRect, dir);
+      const arrow = rowArrow(curRect, dir, cur);
       if (!arrow || busy) return;
       busy = true;
       const band = { top: curRect.top, bottom: curRect.bottom, height: curRect.height };
       arrow.click();
-      setTimeout(() => {
+      // Wait for the row to stop sliding (sites animate at different
+      // speeds), then select the first title that came into view.
+      // Some start sliding only after a pause: wait for movement, then
+      // for it to stop (at most ~3 s; ~1.2 s if the row never moves).
+      const start = cur.getBoundingClientRect().left;
+      let last = start;
+      let tries = 0;
+      const settle = () => {
+        const x = cur.getBoundingClientRect().left;
+        const moved = Math.abs(x - start) > 1;
+        const still = Math.abs(x - last) <= 1;
+        last = x;
+        tries++;
+        if (!(moved && still) && tries < 25 && (moved || tries < 10)) {
+          setTimeout(settle, 120);
+          return;
+        }
         busy = false;
         const after = firstInRow(band, dir);
         if (after) focusEl(after.el);
-      }, 800);
+      };
+      setTimeout(settle, 150);
     }
   };
 
@@ -294,7 +337,7 @@
   const fire = (el, Ctor, type, bubbles, related) =>
     el.dispatchEvent(new Ctor(type, { bubbles, cancelable: true, view: window, relatedTarget: related }));
   const moveHover = (from, to) => {
-    const enter = !!(to && site.hoverOnFocus);
+    const enter = !!(to && site.hover && to.closest(site.hover));
     if (from) {
       const rel = enter ? to : document.body;
       fire(from, PointerEvent, "pointerout", true, rel);

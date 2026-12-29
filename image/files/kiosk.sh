@@ -48,5 +48,6 @@ exec chromium \
   --check-for-update-interval=31536000 \
   --overscroll-history-navigation=0 \
   --disable-pinch \
+  --enable-spatial-navigation \
   --password-store=basic \
   "$URL"

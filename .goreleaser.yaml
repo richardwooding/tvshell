@@ -46,6 +46,11 @@ nfpms:
       - src: image/files/config.yaml
         dst: /etc/tvshell/config.yaml
         type: config|noreplace
+      # Chromium policy: no permission prompts or password bubbles (the
+      # remote can't answer them).
+      - src: image/files/chromium-policy.json
+        dst: /etc/chromium/policies/managed/tvshell.json
+        type: config
     scripts:
       postinstall: image/scripts/postinstall.sh
       preremove: image/scripts/preremove.sh

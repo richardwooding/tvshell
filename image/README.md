@@ -11,6 +11,7 @@ by GoReleaser from `files/` and `scripts/`) installs:
 | `files/kiosk.sh` | `/usr/lib/tvshell/kiosk.sh` (Chromium flags) |
 | `files/70-tvshell.rules` | `/usr/lib/udev/rules.d/` (uinput, cec device permissions) |
 | `files/modules-load.conf` | `/usr/lib/modules-load.d/tvshell.conf` |
+| `files/chromium-policy.json` | `/etc/chromium/policies/managed/tvshell.json` (no permission, password or translate prompts) |
 | `files/config.yaml` | `/etc/tvshell/config.yaml` (kept on upgrade) |
 
 ## Boot tuning applied

@@ -40,7 +40,7 @@ func (f *fakeController) Launch(id string) error {
 	f.launched = append(f.launched, id)
 	return nil
 }
-func (f *fakeController) Home() error       { return nil }
+func (f *fakeController) Home() error        { return nil }
 func (f *fakeController) Foreground() string { return "" }
 
 type env struct {

@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	cdpbrowser "github.com/chromedp/cdproto/browser"
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/cdproto/page"
@@ -62,6 +64,7 @@ type Browser struct {
 
 	mu         sync.Mutex
 	shellCtx   context.Context
+	connCancel context.CancelFunc // ends the DevTools connection (connect mode)
 	tabs       map[string]*tab
 	foreground string // app id, "" for the shell
 	onChange   func(foreground string)
@@ -158,7 +161,14 @@ func (b *Browser) connect(ctx context.Context) (context.Context, error) {
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
-	alloc, _ := remote.NewAllocator(ctx, base)
+	alloc, cancel := remote.NewAllocator(ctx, base)
+	b.mu.Lock()
+	old := b.connCancel
+	b.connCancel = cancel
+	b.mu.Unlock()
+	if old != nil {
+		old()
+	}
 	shellPrefix := strings.SplitN(b.opts.ShellURL, "#", 2)[0]
 	for _, t := range targets {
 		if t.Type == "page" && strings.HasPrefix(t.URL, shellPrefix) {
@@ -364,6 +374,65 @@ func (b *Browser) Close(id string) error {
 		return b.ShowShell()
 	}
 	return nil
+}
+
+// Supervise keeps tvshelld attached to the kiosk's Chromium (connect mode).
+// If Chromium restarts, after a crash or a restart of the kiosk unit, the
+// old DevTools connection is dead: reattach to the new instance, forget the
+// app tabs (they are gone) and treat the shell as in front. It returns when
+// ctx ends.
+func (b *Browser) Supervise(ctx context.Context, interval time.Duration) {
+	if b.opts.Mode != ModeConnect {
+		return
+	}
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if b.alive() {
+			continue
+		}
+		b.log.Warn("lost connection to chromium; reconnecting")
+		shellCtx, err := b.connect(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			b.log.Warn("reconnect failed", "err", err)
+			continue
+		}
+		b.mu.Lock()
+		tabs := b.tabs
+		b.tabs = map[string]*tab{}
+		b.shellCtx = shellCtx
+		b.mu.Unlock()
+		for _, tb := range tabs {
+			tb.cancel()
+		}
+		b.setForeground("")
+		b.log.Info("browser reconnected")
+	}
+}
+
+// alive reports whether the DevTools connection still answers.
+func (b *Browser) alive() bool {
+	b.mu.Lock()
+	shell := b.shellCtx
+	b.mu.Unlock()
+	if shell == nil {
+		return true // not started yet; Start is still waiting
+	}
+	if shell.Err() != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(shell, 2*time.Second)
+	defer cancel()
+	_, err := chromedp.CallBrowser(ctx, cdpbrowser.GetVersion, cdp.Empty{})
+	return err == nil
 }
 
 // Tap sends a key press and release to the foreground tab.

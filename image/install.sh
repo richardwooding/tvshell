@@ -17,10 +17,11 @@ BOOT=/boot/firmware
 echo "==> Installing packages"
 apt-get update
 # chromium + Widevine (Netflix, Disney+, Prime Video), cage (kiosk Wayland
-# compositor), fonts, and v4l-utils for cec-ctl when debugging the remote.
+# compositor), fonts, wlr-randr (screen mode under cage), and v4l-utils for
+# cec-ctl when debugging the remote.
 DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   cage chromium libwidevinecdm0 fonts-noto-core fonts-noto-color-emoji \
-  v4l-utils avahi-daemon wget ca-certificates
+  v4l-utils avahi-daemon wlr-randr wget ca-certificates
 
 echo "==> Installing tvshell"
 if [ -z "$DEB" ]; then

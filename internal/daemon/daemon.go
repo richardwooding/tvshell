@@ -147,6 +147,7 @@ func (d *Daemon) Run(ctx context.Context, assets fs.FS) error {
 			return
 		}
 		d.log.Info("browser ready", "mode", cfg.Browser.Mode)
+		d.browser.Supervise(ctx, 2*time.Second)
 	}()
 
 	select {
@@ -273,7 +274,7 @@ func (d *Daemon) execute(t actions.Trigger) {
 		return
 	}
 	if err := d.sink.Tap(k); err != nil {
-		d.log.Debug("key injection failed", "key", k.Key, "err", err)
+		d.log.Warn("key injection failed", "key", k.Key, "err", err)
 	}
 }
 

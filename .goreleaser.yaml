@@ -30,7 +30,7 @@ nfpms:
     license: MIT
     formats: [deb]
     dependencies: [cage, chromium]
-    recommends: [libwidevinecdm0, v4l-utils, avahi-daemon]
+    recommends: [libwidevinecdm0, wlr-randr, v4l-utils, avahi-daemon]
     contents:
       - src: image/files/tvshelld.service
         dst: /usr/lib/systemd/system/tvshelld.service

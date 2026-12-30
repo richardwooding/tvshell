@@ -28,4 +28,10 @@ if [ -d /run/systemd/system ]; then
   systemctl enable tvshelld.service tvshell-kiosk.service
   systemctl set-default graphical.target
   systemctl disable getty@tty1.service 2>/dev/null || true
+  # Upgrade (dpkg: "configure <old version>"; rpm: 2): run the new version
+  # now. Restart, not try-restart: packages before 0.2.1 stopped the services
+  # in preremove, even on upgrade.
+  if { [ "$1" = configure ] && [ -n "$2" ]; } || [ "$1" = 2 ]; then
+    systemctl restart tvshelld.service tvshell-kiosk.service || true
+  fi
 fi

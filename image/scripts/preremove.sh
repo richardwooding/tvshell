@@ -1,5 +1,11 @@
 #!/bin/sh
 set -e
+# dpkg also runs this before an upgrade ("upgrade"); rpm passes 1 then.
+# Only a real removal stops the TV services; an upgrade restarts them in
+# postinstall.
+case "$1" in
+  upgrade | failed-upgrade | 1) exit 0 ;;
+esac
 if [ -d /run/systemd/system ]; then
   systemctl disable --now tvshell-kiosk.service tvshelld.service 2>/dev/null || true
   systemctl enable getty@tty1.service 2>/dev/null || true

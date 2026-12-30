@@ -38,6 +38,8 @@ type Controller interface {
 	Launch(id string) error
 	Home() error
 	Foreground() string
+	// Screenshot returns a JPEG of what's on the TV (the tab in front).
+	Screenshot() ([]byte, error)
 }
 
 // Options configure the server.
@@ -63,6 +65,8 @@ type Options struct {
 	OnReady func()
 	// AllowPrivateProxy lets the widget proxy reach private addresses (tests).
 	AllowPrivateProxy bool
+	// ScreenView lets paired browsers see what's on the TV (GET /api/screen).
+	ScreenView bool
 }
 
 // Server serves HTTP.
@@ -123,6 +127,7 @@ func (s *Server) routes() {
 
 	// API
 	m.HandleFunc("GET /api/info", s.authed(s.info))
+	m.HandleFunc("GET /api/screen", s.authed(s.screen))
 	m.HandleFunc("GET /api/state", s.authed(s.state))
 	m.HandleFunc("GET /api/layout", s.authed(s.getLayout))
 	m.HandleFunc("PUT /api/layout", s.authed(s.putLayout))
@@ -360,7 +365,28 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 		// When the shell last rendered after loading (Unix ms; 0 = not
 		// yet). The start-up splash waits for a time after its own start.
 		"shellReadyAt": s.readyAt.Load(),
+		"screenView":   s.opts.ScreenView,
 	})
+}
+
+// screen returns a JPEG of what's on the TV, for checking it from another
+// room. It costs a capture per request and nothing otherwise.
+func (s *Server) screen(w http.ResponseWriter, r *http.Request) {
+	if !s.opts.ScreenView {
+		writeErr(w, http.StatusNotFound, errors.New("screen view is turned off (admin.screenView in config.yaml)"))
+		return
+	}
+	img, err := s.opts.Controller.Screenshot()
+	if err != nil {
+		writeErr(w, http.StatusServiceUnavailable, err)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "image/jpeg")
+	h.Set("Cache-Control", "no-store")
+	// Only our own pages may load it: not sites in app tabs, not other origins.
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	_, _ = w.Write(img)
 }
 
 type widgetInfo struct {

@@ -30,6 +30,9 @@ admin:
   requirePairing: true
   # Extra Host names to accept besides localhost, IPs and *.local.
   hostnames: []
+  # Let paired browsers see what's on the TV (Remote tab: a screenshot or a
+  # slow live view). Costs the Pi a capture only while someone is looking.
+  screenView: true
 
 # Optional, raises GitHub API rate limits for widget installs.
 # githubToken: ""

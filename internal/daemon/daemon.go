@@ -110,7 +110,7 @@ func (d *Daemon) Run(ctx context.Context, assets fs.FS) error {
 	srv := server.New(server.Options{
 		Layout: store, Apps: d.catalog, Widgets: reg, Signer: signer, Wallpapers: walls,
 		Controller: d, Hub: d.hub, Pairing: pairing, Assets: assets,
-		RequirePairing: cfg.Admin.RequirePairing, Hostnames: cfg.Admin.Hostnames,
+		RequirePairing: cfg.Admin.RequirePairing, Hostnames: cfg.Admin.Hostnames, ScreenView: cfg.Admin.ScreenView,
 		Version: d.version, Log: d.log, OnReady: d.onShellReady,
 	})
 	httpSrv := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
@@ -417,6 +417,14 @@ func (d *Daemon) Home() error {
 }
 
 // Foreground returns the foreground app id ("" = shell).
+// Screenshot returns a JPEG of what's on the TV.
+func (d *Daemon) Screenshot() ([]byte, error) {
+	if d.browser == nil {
+		return nil, errors.New("browser not ready")
+	}
+	return d.browser.Screenshot()
+}
+
 func (d *Daemon) Foreground() string {
 	if d.browser == nil {
 		return ""

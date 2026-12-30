@@ -678,6 +678,30 @@ func (b *Browser) foregroundCtx() (context.Context, context.CancelFunc, error) {
 	return ctx, cancel, nil
 }
 
+// Screenshot captures the tab in front (the shell or an app) as a JPEG.
+// Protected video (Widevine) comes out black.
+func (b *Browser) Screenshot() ([]byte, error) {
+	b.mu.Lock()
+	ctx := b.shellCtx
+	if t, ok := b.tabs[b.foreground]; ok {
+		ctx = t.ctx
+	}
+	b.mu.Unlock()
+	if ctx == nil {
+		return nil, errors.New("browser not started")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	q := int64(70)
+	res, err := chromedp.Call(ctx, page.CaptureScreenshot, page.CaptureScreenshotParams{
+		Format: page.CaptureScreenshotFormatJpeg, Quality: &q,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.Data, nil
+}
+
 // Tap sends a key press and release to the foreground tab.
 func (b *Browser) Tap(k keys.Key) error {
 	ctx, cancel, err := b.foregroundCtx()

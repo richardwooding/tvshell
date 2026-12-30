@@ -381,3 +381,35 @@ td.actions {
 .muted.small {
   font-size: 0.85em;
 }
+
+/* Screen view */
+.screen {
+  max-width: 720px;
+  margin: 0 auto 24px;
+}
+.screen-frame {
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.screen-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.screen-frame p {
+  padding: 0 16px;
+  text-align: center;
+}
+.screen .row {
+  align-items: center;
+}
+.screen .error {
+  color: #ff8a80;
+}

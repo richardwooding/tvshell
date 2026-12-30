@@ -20,6 +20,7 @@ interface Info {
   uptime: string;
   foreground: string;
   clients: number;
+  screenView?: boolean;
 }
 
 const REMOTE_KEYS: Record<string, string> = {
@@ -67,6 +68,84 @@ export class TvAdmin extends LitElement {
     super.disconnectedCallback();
     window.removeEventListener("keydown", this.onRemoteKey);
     this.ws?.close();
+    this.live = false;
+  }
+
+  // --- screen view (Remote tab) ---
+
+  private screenURL = "";
+  private screenAt = "";
+  private screenError = "";
+  private live = false;
+  private grabbing = false;
+
+  /** Fetches one screenshot of the TV. */
+  private async grabScreen() {
+    if (this.grabbing) return;
+    this.grabbing = true;
+    try {
+      const r = await fetch("/api/screen", { credentials: "same-origin", cache: "no-store" });
+      if (!r.ok) {
+        const body = (await r.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? r.statusText);
+      }
+      const url = URL.createObjectURL(await r.blob());
+      if (this.screenURL) URL.revokeObjectURL(this.screenURL);
+      this.screenURL = url;
+      this.screenAt = new Date().toLocaleTimeString();
+      this.screenError = "";
+    } catch (e) {
+      this.screenError = e instanceof Error ? e.message : String(e);
+      this.live = false;
+    } finally {
+      this.grabbing = false;
+      this.requestUpdate();
+    }
+  }
+
+  /** Live view: a new screenshot about once a second, only while the Remote tab is open and visible. */
+  private async runLive() {
+    this.live = true;
+    this.requestUpdate();
+    while (this.live && this.tab === "remote" && this.isConnected) {
+      if (document.visibilityState === "visible") await this.grabScreen();
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    this.live = false;
+    this.requestUpdate();
+  }
+
+  private viewScreen() {
+    if (!this.info) {
+      void api
+        .get<Info>("/api/info")
+        .then((i) => {
+          this.info = i;
+          this.requestUpdate();
+        })
+        .catch((e) => this.fail(e));
+      return nothing;
+    }
+    if (!this.info.screenView) return nothing;
+    return html`<section class="screen">
+      <div class="screen-frame">
+        ${this.screenURL
+          ? html`<img src=${this.screenURL} alt="What's on the TV" />`
+          : html`<p class="muted">See what's on the TV from anywhere on your network.</p>`}
+      </div>
+      <div class="row">
+        <button ?disabled=${this.live || this.grabbing} @click=${() => this.grabScreen()}>Screenshot</button>
+        ${this.live
+          ? html`<button class="ghost" @click=${() => ((this.live = false), this.requestUpdate())}>Stop live view</button>`
+          : html`<button class="ghost" @click=${() => this.runLive()}>Live view</button>`}
+        ${this.screenAt ? html`<span class="muted small">${this.live ? "Live · " : ""}${this.screenAt}</span>` : nothing}
+      </div>
+      ${this.screenError ? html`<p class="error small">${this.screenError}</p>` : nothing}
+      <p class="muted small">
+        Netflix, Prime Video and Disney+ protect their video, so it shows as black here. Live view
+        updates about once a second and stops when you leave this tab.
+      </p>
+    </section>`;
   }
 
   private async start() {
@@ -481,7 +560,7 @@ export class TvAdmin extends LitElement {
   private viewRemote() {
     const b = (action: string, label: string, cls = "") =>
       html`<button class="key ${cls}" @click=${() => this.remote(action)}>${label}</button>`;
-    return html`<section class="remote">
+    return html`${this.viewScreen()}<section class="remote">
       <div class="type">
         <h3>Type on the TV</h3>
         <p class="muted">

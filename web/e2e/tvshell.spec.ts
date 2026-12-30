@@ -467,6 +467,22 @@ test("the admin editor loads and shows the layout", async () => {
   await admin.close();
 });
 
+test("the Remote tab shows what's on the TV", async () => {
+  const admin = await context.newPage();
+  await admin.goto(`${DAEMON}/admin/`);
+  await admin.getByRole("button", { name: "Remote" }).click();
+  await admin.getByRole("button", { name: "Screenshot" }).click();
+  const img = admin.locator(".screen-frame img");
+  await expect(img).toBeVisible();
+  // A real picture of the shell, at the TV's size.
+  await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(300);
+  await admin.getByRole("button", { name: "Live view" }).click();
+  await expect(admin.getByRole("button", { name: "Stop live view" })).toBeVisible();
+  await expect(admin.locator(".screen .row .muted")).toContainText("Live");
+  await admin.getByRole("button", { name: "Layout" }).click(); // leaving the tab stops it
+  await admin.close();
+});
+
 test("a pasted setting can be saved without leaving the field first", async () => {
   const admin = await context.newPage();
   await admin.goto(`${DAEMON}/admin/`);

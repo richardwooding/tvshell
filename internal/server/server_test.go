@@ -54,6 +54,9 @@ func (f *fakeController) Launch(id string) error {
 }
 func (f *fakeController) Home() error        { return nil }
 func (f *fakeController) Foreground() string { return "" }
+func (f *fakeController) Screenshot() ([]byte, error) {
+	return []byte("\xff\xd8fake-jpeg"), nil
+}
 
 type env struct {
 	srv  *Server
@@ -453,5 +456,23 @@ func TestRemoteText(t *testing.T) {
 	want := []string{"me@example.com", "pässwörd 🔑+Enter", "+Tab"}
 	if fmt.Sprint(e.ctl.typed) != fmt.Sprint(want) {
 		t.Fatalf("typed %q, want %q", e.ctl.typed, want)
+	}
+}
+
+func TestScreen(t *testing.T) {
+	e := newEnv(t)
+	if rec := e.do("GET", "/api/screen", tv, nil, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("screen view off: %d", rec.Code)
+	}
+	e.srv.opts.ScreenView = true
+	rec := e.do("GET", "/api/screen", tv, nil, nil)
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/jpeg" || !strings.HasPrefix(rec.Body.String(), "\xff\xd8") {
+		t.Fatalf("screen: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	if rec.Header().Get("Cross-Origin-Resource-Policy") != "same-origin" || rec.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatal("the screen must not be readable by other origins")
+	}
+	if rec := e.do("GET", "/api/screen", "192.168.1.50:5000", nil, nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unpaired LAN browser: %d", rec.Code)
 	}
 }

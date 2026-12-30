@@ -39,6 +39,10 @@ type Config struct {
 	Admin struct {
 		RequirePairing bool     `yaml:"requirePairing"`
 		Hostnames      []string `yaml:"hostnames"`
+		// ScreenView lets paired browsers see what's on the TV, as a
+		// screenshot or a slow live view on the Remote tab. It costs the
+		// Pi a capture only while someone is looking.
+		ScreenView bool `yaml:"screenView"`
 	} `yaml:"admin"`
 	// GitHubToken raises GitHub API limits for widget installs (optional).
 	GitHubToken string `yaml:"githubToken"`
@@ -62,6 +66,7 @@ func Defaults() Config {
 	c.Input.Gamepads = true
 	c.Input.KeySink = "cdp"
 	c.Admin.RequirePairing = true
+	c.Admin.ScreenView = true
 	return c
 }
 

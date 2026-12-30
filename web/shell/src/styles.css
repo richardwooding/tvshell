@@ -107,8 +107,11 @@ body {
   transform: scale(1.04);
   z-index: 2;
 }
-tv-widget-frame.entered {
+/* Entered (keys go to the widget until Back): a white ring, so it's clear
+   arrows no longer move between tiles. Must beat [data-focus-id].focused. */
+tv-widget-frame.focused.entered {
   outline-color: #fff;
+  outline-width: 0.35vw;
   transform: none;
 }
 

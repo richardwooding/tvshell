@@ -276,6 +276,8 @@ test("a widget installs from a GitHub release and runs sandboxed", async () => {
   await expect(shell.locator("tv-widget-frame.focused")).toHaveCount(1);
   await api("POST", "/api/remote", { action: "ok" });
   await expect(frame.locator(".status")).toHaveText(/Interacting/);
+  // Entered shows as a white ring.
+  await expect(shell.locator("tv-widget-frame.entered")).toHaveCSS("outline-color", "rgb(255, 255, 255)");
   await api("POST", "/api/remote", { action: "down" });
   await expect(frame.locator(".key")).toHaveText("Last key: ArrowDown");
   // Keys went to the widget, not the shell's focus.

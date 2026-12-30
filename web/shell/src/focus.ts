@@ -84,6 +84,22 @@ export function first<T>(candidates: Candidate<T>[]): T | undefined {
   return best?.item;
 }
 
+/**
+ * Right-most candidate (top-most on a tie): the focus when arriving on a page
+ * from the next page, so it lands next to where the user came from.
+ */
+export function last<T>(candidates: Candidate<T>[]): T | undefined {
+  let best: Candidate<T> | undefined;
+  for (const c of candidates) {
+    const right = c.rect.x + c.rect.w;
+    const bestRight = best ? best.rect.x + best.rect.w : -Infinity;
+    if (!best || right > bestRight + 1 || (Math.abs(right - bestRight) <= 1 && c.rect.y < best.rect.y)) {
+      best = c;
+    }
+  }
+  return best?.item;
+}
+
 /** Map a DOM key to a navigation direction. */
 export function directionForKey(key: string): Direction | undefined {
   switch (key) {

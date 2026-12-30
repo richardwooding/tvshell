@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { first, navigate, type Candidate } from "./focus";
+import { first, last, navigate, type Candidate } from "./focus";
 
 // A layout like the default home page:
 //
@@ -54,5 +54,17 @@ describe("first", () => {
     expect(first(all)).toBe("clock");
     expect(first(all.filter((c) => c.item.length === 2))).toBe("yt");
     expect(first<string>([])).toBeUndefined();
+  });
+});
+
+describe("last", () => {
+  it("picks the right-most element, top-most on a tie", () => {
+    const feeds: Candidate<string>[] = [
+      { item: "left", rect: { x: 0, y: 0, w: 500, h: 600 } },
+      { item: "right", rect: { x: 540, y: 0, w: 500, h: 600 } },
+      { item: "under", rect: { x: 540, y: 700, w: 500, h: 50 } },
+    ];
+    expect(last(feeds)).toBe("right");
+    expect(last<string>([])).toBeUndefined();
   });
 });

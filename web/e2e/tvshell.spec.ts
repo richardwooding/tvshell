@@ -226,6 +226,34 @@ test("a layout saved by the editor appears on the TV without reload", async () =
   await expect(shell.locator(".clock-date")).toHaveCount(0);
 });
 
+test("a page with nothing to select doesn't trap the remote", async () => {
+  const original = await api("GET", "/api/layout");
+  const layout = structuredClone(original);
+  layout.pages.push(
+    { id: "clocks", name: "Clocks", widgets: [{ id: "c2", widget: "builtin:clock", x: 1, y: 1, w: 8, h: 4 }] },
+    { id: "more", name: "More", widgets: [{ id: "a2", widget: "builtin:apps", x: 1, y: 9, w: 22, h: 4 }] },
+  );
+  await api("PUT", "/api/layout", layout);
+  const page = () => shell.evaluate(() => (document.querySelector("tv-shell") as unknown as { page: number }).page);
+  await expect.poll(() => shell.locator(".dots *").count()).toBe(3);
+  // Right along the apps row until it runs off the end onto page 2.
+  for (let i = 0; i < 10 && (await page()) === 0; i++) {
+    await api("POST", "/api/remote", { action: "right" });
+    await shell.waitForTimeout(150);
+  }
+  await expect.poll(page).toBe(1);
+  await api("POST", "/api/remote", { action: "right" }); // only a clock here: on to the next page
+  await expect.poll(page).toBe(2);
+  await api("POST", "/api/remote", { action: "left" }); // back off the first app
+  await expect.poll(page).toBe(1);
+  await api("POST", "/api/remote", { action: "left" });
+  await expect.poll(page).toBe(0);
+  await expect.poll(focusedApp).toBe("testapp"); // arrives next to where we came from
+
+  await api("PUT", "/api/layout", { ...original, revision: (await api("GET", "/api/layout")).revision });
+  await api("POST", "/api/remote", { action: "home" });
+});
+
 test("changing a shader wallpaper takes effect at once", async () => {
   const shader = (r: number) =>
     `void mainImage(out vec4 c, in vec2 p) { c = vec4(${r.toFixed(1)}, 0.0, 0.0, 1.0); }`;

@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { connect, getState, post, type ServerMessage } from "./api";
-import { directionForKey, first, navigate, type Candidate, type Direction } from "./focus";
+import { directionForKey, first, last, navigate, type Candidate, type Direction } from "./focus";
 import type { Instance, Layout, State, WidgetInfo } from "./types";
 import "./wallpaper";
 import type { TvWallpaper } from "./wallpaper";
@@ -146,7 +146,7 @@ export class TvShell extends LitElement {
     else if (key === "Enter" || key === " ") this.activate();
     else if (BACK_KEYS.has(key)) this.back();
     else if (NEXT_KEYS.has(key)) this.setPage(this.page + 1);
-    else if (PREV_KEYS.has(key)) this.setPage(this.page - 1);
+    else if (PREV_KEYS.has(key)) this.setPage(this.page - 1, "right");
     else if (MENU_KEYS.has(key)) void this.openMenu();
     else handled = false;
 
@@ -160,7 +160,14 @@ export class TvShell extends LitElement {
     const cands = this.focusables();
     const cur = this.el(this.focused);
     if (!cur) {
-      this.focused = first(cands) ?? "";
+      if (cands.length > 0) {
+        this.focused = (dir === "left" ? last(cands) : first(cands)) ?? "";
+        return;
+      }
+      // Nothing to select on this page (display-only widgets): left and
+      // right still turn the page, or the user would be stuck here.
+      if (dir === "right") this.setPage(this.page + 1);
+      else if (dir === "left") this.setPage(this.page - 1, "right");
       return;
     }
     const r = cur.getBoundingClientRect();
@@ -171,14 +178,18 @@ export class TvShell extends LitElement {
     );
     if (next) this.focused = next;
     else if (dir === "right") this.setPage(this.page + 1);
-    else if (dir === "left") this.setPage(this.page - 1);
+    else if (dir === "left") this.setPage(this.page - 1, "right");
   }
 
-  private setPage(p: number) {
+  /** Which side of the page focus starts on after the next page change. */
+  private enterFrom: "left" | "right" = "left";
+
+  private setPage(p: number, enterFrom: "left" | "right" = "left") {
     const n = this.state!.layout.pages.length;
     if (p < 0 || p >= n || p === this.page) return;
     this.page = p;
     this.focused = "";
+    this.enterFrom = enterFrom;
   }
 
   private activate() {
@@ -334,10 +345,12 @@ export class TvShell extends LitElement {
 
     // Keep focus valid.
     if (!this.focused || !this.el(this.focused)) {
-      const firstId = first(this.focusables());
+      const cands = this.focusables();
+      const firstId = this.enterFrom === "right" ? last(cands) : first(cands);
       if (firstId && firstId !== this.focused) {
         this.focused = firstId;
       }
+      this.enterFrom = "left";
     }
     for (const el of this.querySelectorAll<HTMLElement>("[data-focus-id]")) {
       const on = el.dataset.focusId === this.focused;

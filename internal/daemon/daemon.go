@@ -217,6 +217,9 @@ func sleep(ctx context.Context, dur time.Duration) {
 }
 
 func (d *Daemon) onCEC(ev cec.Event) {
+	if ev.Kind != cec.EventKey {
+		d.log.Info("tv", "event", ev.Kind)
+	}
 	switch ev.Kind {
 	case cec.EventKey:
 		d.router.Handle(ev.Edge)

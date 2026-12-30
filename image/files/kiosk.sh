@@ -23,9 +23,23 @@ if [ -n "$VIDEO" ] && command -v wlr-randr >/dev/null; then
   set -- $VIDEO
   out="$1"; mode="$2"
   case "$mode" in *@*) ;; *) mode="$mode@60" ;; esac
-  wlr-randr --output "$out" --mode "$mode" 2>/dev/null ||
-    wlr-randr --output "$out" --custom-mode "$mode" ||
-    echo "kiosk: could not set $out to $mode" >&2
+  apply_mode() {
+    wlr-randr --output "$out" --mode "$mode" 2>/dev/null ||
+      wlr-randr --output "$out" --custom-mode "$mode" 2>/dev/null
+  }
+  apply_mode || echo "kiosk: could not set $out to $mode" >&2
+  # The TV turning off and on reconnects HDMI, and the compositor goes back
+  # to the TV's preferred mode (skewed again on 1366x768 TVs). Put ours
+  # back whenever that happens.
+  (
+    want="${mode%@*}"
+    while sleep 3; do
+      cur="$(wlr-randr 2>/dev/null | awk -v o="$out" '$1 == o { f = 1 } f && /current/ { print $1; exit }')"
+      if [ -n "$cur" ] && [ "$cur" != "$want" ]; then
+        apply_mode && echo "kiosk: $out was $cur after a reconnect; set $mode again" >&2
+      fi
+    done
+  ) &
 fi
 
 # A crash or power cut must not bring up the "restore pages?" bubble.

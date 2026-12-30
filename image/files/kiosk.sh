@@ -43,35 +43,51 @@ if [ -n "$VIDEO" ] && command -v wlr-randr >/dev/null; then
 fi
 
 # A crash or power cut must not bring up the "restore pages?" bubble.
-if [ -f "$PROFILE/Default/Preferences" ]; then
-  sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' \
-    "$PROFILE/Default/Preferences" || true
-fi
+mark_clean_exit() {
+  if [ -f "$PROFILE/Default/Preferences" ]; then
+    sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' \
+      "$PROFILE/Default/Preferences" || true
+  fi
+}
+mark_clean_exit
 
 # Start-up screen until the home screen has rendered: Chromium's first
 # start takes 10-15 s on a Pi 4 booting from an SD card. tvshelld is already
 # in memory, so this costs nothing. It quits by itself once the home
 # screen reports ready (or after a minute).
-# In a subshell that exits at once, so the splash isn't Chromium's child
-# (Chromium, exec'd below, would never reap it: a zombie after it exits).
+# In a subshell that exits at once, so the splash isn't left as a zombie.
 (/usr/bin/tvshelld -splash http://127.0.0.1 &)
 
-exec chromium \
-  --kiosk \
-  --force-dark-mode \
-  --ozone-platform=wayland \
-  --user-data-dir="$PROFILE" \
-  --remote-debugging-port=9222 \
-  --no-first-run \
-  --noerrdialogs \
-  --disable-infobars \
-  --disable-session-crashed-bubble \
-  --disable-features=Translate,MediaRouter,HardwareMediaKeyHandling \
-  --autoplay-policy=no-user-gesture-required \
-  --check-for-update-interval=31536000 \
-  --overscroll-history-navigation=0 \
-  --disable-pinch \
-  --enable-spatial-navigation \
-  --hide-scrollbars \
-  --password-store=basic \
-  "$URL"
+run_chromium() {
+  chromium \
+    --kiosk \
+    --force-dark-mode \
+    --ozone-platform=wayland \
+    --user-data-dir="$PROFILE" \
+    --remote-debugging-port=9222 \
+    --no-first-run \
+    --noerrdialogs \
+    --disable-infobars \
+    --disable-session-crashed-bubble \
+    --disable-features=Translate,MediaRouter,HardwareMediaKeyHandling \
+    --autoplay-policy=no-user-gesture-required \
+    --check-for-update-interval=31536000 \
+    --overscroll-history-navigation=0 \
+    --disable-pinch \
+    --enable-spatial-navigation \
+    --hide-scrollbars \
+    --password-store=basic \
+    "$URL"
+}
+
+# Chromium can quit while the kiosk runs: a crash, or a keyboard shortcut
+# such as Alt+F4 or Ctrl+Q on a plugged-in keyboard. Start it again at
+# once. This script (cage's client) stays running, so the TV never sits on
+# a black screen until someone restarts the service; tvshelld reconnects by
+# itself.
+while :; do
+  run_chromium || true
+  echo "kiosk: chromium exited; starting it again" >&2
+  mark_clean_exit
+  sleep 1
+done

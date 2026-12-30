@@ -52,7 +52,9 @@ fi
 # start takes 10-15 s on a Pi 4 booting from an SD card. tvshelld is already
 # in memory, so this costs nothing. It quits by itself once the home
 # screen reports ready (or after a minute).
-/usr/bin/tvshelld -splash http://127.0.0.1 &
+# In a subshell that exits at once, so the splash isn't Chromium's child
+# (Chromium, exec'd below, would never reap it: a zombie after it exits).
+(/usr/bin/tvshelld -splash http://127.0.0.1 &)
 
 exec chromium \
   --kiosk \

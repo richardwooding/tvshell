@@ -413,3 +413,34 @@ td.actions {
 .screen .error {
   color: #ff8a80;
 }
+
+/* Wide screens: TV preview on the left, remote on the right, both in view. */
+@media (min-width: 900px) {
+  .remote-page {
+    display: flex;
+    gap: 32px;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .remote-page .screen {
+    flex: 1 1 auto;
+    max-width: 960px;
+    margin: 0;
+    position: sticky;
+    top: 16px;
+  }
+  .remote-page .remote {
+    flex: 0 0 340px;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  /* Buttons first, next to the preview; typing below them. */
+  .remote-page .type {
+    order: 1;
+    margin: 16px 0 0;
+    padding: 16px 0 0;
+    border-bottom: 0;
+    border-top: 1px solid #ffffff1f;
+  }
+}

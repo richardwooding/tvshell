@@ -560,7 +560,7 @@ export class TvAdmin extends LitElement {
   private viewRemote() {
     const b = (action: string, label: string, cls = "") =>
       html`<button class="key ${cls}" @click=${() => this.remote(action)}>${label}</button>`;
-    return html`${this.viewScreen()}<section class="remote">
+    return html`<div class="remote-page">${this.viewScreen()}<section class="remote">
       <div class="type">
         <h3>Type on the TV</h3>
         <p class="muted">
@@ -615,7 +615,7 @@ export class TvAdmin extends LitElement {
       <div class="row">${b("rewind", "⏪")}${b("playpause", "⏯")}${b("fastforward", "⏩")}</div>
       <div class="row">${b("volumedown", "Vol −")}${b("mute", "Mute")}${b("volumeup", "Vol +")}</div>
       <p class="muted">Keyboard: arrows, Enter, Esc (Back), H (Home), M (Menu), Space (play/pause).</p>
-    </section>`;
+    </section></div>`;
   }
 
   private viewDevice() {

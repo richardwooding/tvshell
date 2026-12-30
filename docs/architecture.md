@@ -30,8 +30,10 @@ virtual remote (/api) ────┘
                         └─ other → keys.Resolve(action, app overrides) → Sink.Tap
 ```
 
-- `internal/input/cec` is a pure-Go CEC playback device: ioctls on
-  `/dev/cec0`, with no cgo. It claims a logical address, answers OSD-name,
+- [`github.com/richardwooding/cec`](https://github.com/richardwooding/cec)
+  (a separate module, extracted from tvshell) is a pure-Go CEC playback
+  device: ioctls on `/dev/cec0`, with no cgo. It reports remote keys as CEC
+  key codes, which `internal/input/cecmap` turns into tvshell actions. It claims a logical address, answers OSD-name,
   power-status and menu requests, tracks the active source, and reports
   standby. The protocol logic doesn't depend on the OS and is unit tested
   against a fake transport. The kernel's CEC core answers the generic queries

@@ -16,9 +16,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/richardwooding/cec"
+
 	"github.com/richardwooding/tvshell/internal/actions"
 	"github.com/richardwooding/tvshell/internal/apps"
-	"github.com/richardwooding/tvshell/internal/input/cec"
+	"github.com/richardwooding/tvshell/internal/input/cecmap"
 	"github.com/richardwooding/tvshell/internal/input/gamepad"
 	"github.com/richardwooding/tvshell/internal/input/uinput"
 	"github.com/richardwooding/tvshell/internal/keys"
@@ -227,7 +229,12 @@ func (d *Daemon) onCEC(ev cec.Event) {
 	}
 	switch ev.Kind {
 	case cec.EventKey:
-		d.router.Handle(ev.Edge)
+		a, ok := cecmap.Action(ev.Key)
+		if !ok {
+			d.log.Debug("cec: unmapped key", "key", ev.Key)
+			return
+		}
+		d.router.Handle(actions.Edge{Action: a, Pressed: ev.Pressed, Source: actions.SourceCEC})
 	case cec.EventStandby:
 		d.router.ReleaseAll()
 		if d.browser != nil && d.browser.Foreground() != "" {

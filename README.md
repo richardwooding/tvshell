@@ -4,7 +4,8 @@ A fast-booting TV home screen for single-board computers, starting with the
 Raspberry Pi 4.
 
 - **Remote first.** Your TV's own remote drives everything over HDMI-CEC
-  (a pure-Go driver for the Linux CEC framework, with no libcec). Gamepads
+  (a pure-Go driver for the Linux CEC framework, with no libcec:
+  [richardwooding/cec](https://github.com/richardwooding/cec)). Gamepads
   (Xbox, PlayStation, 8BitDo) and keyboards work too.
 - **Streaming apps.** YouTube (the TV interface), Netflix, Disney+ and Prime
   Video run in Chromium with Widevine. Remote keys are translated for each app.

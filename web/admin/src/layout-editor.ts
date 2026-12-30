@@ -192,7 +192,7 @@ export class TvLayoutEditor extends LitElement {
             rows="4"
             spellcheck="false"
             .value=${v === undefined ? "" : String(v)}
-            @change=${(e: Event) => set((e.target as HTMLTextAreaElement).value)}
+            @input=${(e: Event) => set((e.target as HTMLTextAreaElement).value)}
           ></textarea>
           ${prop.description ? html`<small>${prop.description}</small>` : nothing}
         </label>`;
@@ -214,7 +214,8 @@ export class TvLayoutEditor extends LitElement {
           .value=${v === undefined ? "" : String(v)}
           min=${prop.minimum ?? nothing}
           max=${prop.maximum ?? nothing}
-          @change=${(e: Event) => set((e.target as HTMLInputElement).value)}
+          @input=${(e: Event) => !numeric && set((e.target as HTMLInputElement).value)}
+          @change=${(e: Event) => numeric && set((e.target as HTMLInputElement).value)}
         />
         ${prop.description ? html`<small>${prop.description}</small>` : nothing}
       </label>`;

@@ -466,3 +466,18 @@ test("the admin editor loads and shows the layout", async () => {
   await expect(admin.locator(".canvas .box")).toHaveCount(3); // clock, apps, hello
   await admin.close();
 });
+
+test("a pasted setting can be saved without leaving the field first", async () => {
+  const admin = await context.newPage();
+  await admin.goto(`${DAEMON}/admin/`);
+  await admin.locator(".canvas .box").filter({ hasText: /apps/i }).first().click();
+  const field = admin.getByLabel("Row title");
+  await field.fill("Watch");
+  // Still focused in the field: Save must already be live.
+  await expect(field).toBeFocused();
+  await admin.getByRole("button", { name: "Save to TV" }).click();
+  await expect(admin.locator(".banner.ok")).toContainText("Saved");
+  const l = await api("GET", "/api/layout");
+  expect(l.pages[0].widgets.find((w: { widget: string }) => w.widget === "builtin:apps").settings.title).toBe("Watch");
+  await admin.close();
+});

@@ -187,6 +187,28 @@ test("remote actions reach the shell through DevTools key injection", async () =
   await expect.poll(focusedApp).toBe("disneyplus");
 });
 
+test("holding an admin remote button repeats it, like the real remote", async () => {
+  await api("POST", "/api/remote", { action: "home" });
+  await expect.poll(focusedApp).toBe("youtube");
+  const admin = await context.newPage();
+  await admin.goto(`${DAEMON}/admin/`);
+  await admin.getByRole("button", { name: "Remote" }).click();
+  const right = admin.getByRole("button", { name: "▶", exact: true });
+  const box = (await right.boundingBox())!;
+  await admin.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await admin.mouse.down();
+  await admin.waitForTimeout(1200); // past the repeat delay: several steps
+  await admin.mouse.up();
+  await expect.poll(focusedApp).toBe("testapp"); // the last tile
+  await admin.waitForTimeout(500);
+  expect(await focusedApp()).toBe("testapp"); // released: no more moves
+  await admin.close();
+  // Leave focus where the next test expects it.
+  await api("POST", "/api/remote", { action: "left" });
+  await api("POST", "/api/remote", { action: "left" });
+  await expect.poll(focusedApp).toBe("disneyplus");
+});
+
 test("keyboard navigation works in the shell", async () => {
   await shell.keyboard.press("ArrowLeft");
   await expect.poll(focusedApp).toBe("netflix");

@@ -32,6 +32,9 @@ import (
 // Controller is the daemon side the API drives.
 type Controller interface {
 	Remote(a actions.Action)
+	// RemoteEdge presses (pressed) or releases a remote button, so a
+	// browser can hold it: long press and auto-repeat work as on the remote.
+	RemoteEdge(a actions.Action, pressed bool)
 	// Type enters text into the focused field of whatever is on screen,
 	// then presses key (one of TypingKeys) if it is not empty.
 	Type(text, key string) error
@@ -459,6 +462,8 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 func (s *Server) remote(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Action actions.Action `json:"action"`
+		// State is "down" or "up" to hold a button; empty taps it.
+		State string `json:"state"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
@@ -468,7 +473,15 @@ func (s *Server) remote(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, fmt.Errorf("unknown action %q", body.Action))
 		return
 	}
-	s.opts.Controller.Remote(body.Action)
+	switch body.State {
+	case "":
+		s.opts.Controller.Remote(body.Action)
+	case "down", "up":
+		s.opts.Controller.RemoteEdge(body.Action, body.State == "down")
+	default:
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("state must be down or up, not %q", body.State))
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

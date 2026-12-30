@@ -34,6 +34,8 @@ const REMOTE_KEYS: Record<string, string> = {
   h: "home",
   m: "menu",
   " ": "playpause",
+  PageDown: "next",
+  PageUp: "previous",
 };
 
 export class TvAdmin extends LitElement {
@@ -62,11 +64,15 @@ export class TvAdmin extends LitElement {
     super.connectedCallback();
     void this.start();
     window.addEventListener("keydown", this.onRemoteKey);
+    window.addEventListener("keyup", this.onRemoteKeyUp);
+    window.addEventListener("blur", this.onBlur);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("keydown", this.onRemoteKey);
+    window.removeEventListener("keyup", this.onRemoteKeyUp);
+    window.removeEventListener("blur", this.onBlur);
     this.ws?.close();
     this.live = false;
   }
@@ -280,6 +286,32 @@ export class TvAdmin extends LitElement {
     void api.send("POST", "/api/remote", { action }).catch((e) => this.fail(e));
   }
 
+  // Held buttons: press when pushed, release when let go, like the remote,
+  // so holding gives a long press or auto-repeat. Sent one after another so
+  // a release never overtakes its press.
+  private remoteQueue: Promise<unknown> = Promise.resolve();
+  private heldKey = "";
+
+  private remoteEdge(action: string, state: "down" | "up") {
+    this.remoteQueue = this.remoteQueue
+      .then(() => api.send("POST", "/api/remote", { action, state }))
+      .catch((e) => this.fail(e));
+  }
+
+  private pressKey(action: string, e: PointerEvent) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    this.heldKey = action;
+    this.remoteEdge(action, "down");
+  }
+
+  private releaseKey(action: string) {
+    if (this.heldKey !== action) return;
+    this.heldKey = "";
+    this.remoteEdge(action, "up");
+  }
+
   /** Types into the focused field on the TV, then presses key if given. */
   private typeOnTV(key: "" | "Enter" | "Tab" | "Backspace", withText = true) {
     const text = withText ? this.typeText : "";
@@ -295,8 +327,21 @@ export class TvAdmin extends LitElement {
     const a = REMOTE_KEYS[e.key];
     if (a) {
       e.preventDefault();
-      this.remote(a);
+      if (!e.repeat) {
+        this.heldKey = a;
+        this.remoteEdge(a, "down");
+      }
     }
+  };
+
+  private onRemoteKeyUp = (e: KeyboardEvent) => {
+    const a = REMOTE_KEYS[e.key];
+    if (a) this.releaseKey(a);
+  };
+
+  // A key held while the window loses focus never sends keyup.
+  private onBlur = () => {
+    if (this.heldKey) this.releaseKey(this.heldKey);
   };
 
   // --- views ---
@@ -559,7 +604,23 @@ export class TvAdmin extends LitElement {
 
   private viewRemote() {
     const b = (action: string, label: string, cls = "") =>
-      html`<button class="key ${cls}" @click=${() => this.remote(action)}>${label}</button>`;
+      html`<button
+        class="key ${cls}"
+        @pointerdown=${(e: PointerEvent) => this.pressKey(action, e)}
+        @pointerup=${() => this.releaseKey(action)}
+        @pointercancel=${() => this.releaseKey(action)}
+        @lostpointercapture=${() => this.releaseKey(action)}
+        @contextmenu=${(e: Event) => e.preventDefault()}
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.stopPropagation();
+            this.remote(action);
+          }
+        }}
+      >
+        ${label}
+      </button>`;
     return html`<div class="remote-page">${this.viewScreen()}<section class="remote">
       <div class="type">
         <h3>Type on the TV</h3>
@@ -612,9 +673,15 @@ export class TvAdmin extends LitElement {
         <span></span>${b("down", "▼")}<span></span>
       </div>
       <div class="row">${b("back", "Back")}${b("home", "Home")}${b("menu", "Menu")}</div>
+      <div class="row">${b("previous", "◀ Page")}${b("next", "Page ▶")}</div>
       <div class="row">${b("rewind", "⏪")}${b("playpause", "⏯")}${b("fastforward", "⏩")}</div>
       <div class="row">${b("volumedown", "Vol −")}${b("mute", "Mute")}${b("volumeup", "Vol +")}</div>
-      <p class="muted">Keyboard: arrows, Enter, Esc (Back), H (Home), M (Menu), Space (play/pause).</p>
+      <p class="muted">
+        Hold a button to long-press it (hold Back to go home). Page buttons change home-screen
+        pages.
+      </p>
+      <p class="muted">Keyboard: arrows, Enter, Esc (Back), H (Home), M (Menu), Space (play/pause), Page
+        Up/Down (pages). Hold a key to long-press.</p>
     </section></div>`;
   }
 

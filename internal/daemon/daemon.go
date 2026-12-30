@@ -38,6 +38,11 @@ type Daemon struct {
 	started time.Time
 
 	router  *actions.Router
+
+	// Buttons held from the admin, released automatically if the browser
+	// never sends the release (closed tab, lost Wi-Fi).
+	heldMu sync.Mutex
+	held   map[actions.Action]*time.Timer
 	browser *apps.Browser
 	catalog *apps.Catalog
 	hub     *server.Hub
@@ -344,6 +349,30 @@ func kernelUptime() (time.Duration, bool) {
 func (d *Daemon) Remote(a actions.Action) {
 	d.router.Handle(actions.Edge{Action: a, Pressed: true, Source: actions.SourceRemote})
 	d.router.Handle(actions.Edge{Action: a, Pressed: false, Source: actions.SourceRemote})
+}
+
+// maxHold bounds how long a button held from the admin stays down.
+const maxHold = 10 * time.Second
+
+// RemoteEdge presses or releases a button held from the admin.
+func (d *Daemon) RemoteEdge(a actions.Action, pressed bool) {
+	d.heldMu.Lock()
+	t, wasHeld := d.held[a]
+	if wasHeld {
+		t.Stop()
+		delete(d.held, a)
+	}
+	if pressed {
+		if d.held == nil {
+			d.held = map[actions.Action]*time.Timer{}
+		}
+		d.held[a] = time.AfterFunc(maxHold, func() { d.RemoteEdge(a, false) })
+	}
+	d.heldMu.Unlock()
+	if !pressed && !wasHeld {
+		return // already released (or timed out)
+	}
+	d.router.Handle(actions.Edge{Action: a, Pressed: pressed, Source: actions.SourceRemote})
 }
 
 // Type enters text into the focused field on screen (the shell or the app

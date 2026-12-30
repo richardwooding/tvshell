@@ -29,6 +29,7 @@ type fakeController struct {
 	remote   []actions.Action
 	launched []string
 	typed    []string
+	edges    []string
 }
 
 func (f *fakeController) Type(text, key string) error {
@@ -45,6 +46,11 @@ func (f *fakeController) Remote(a actions.Action) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.remote = append(f.remote, a)
+}
+func (f *fakeController) RemoteEdge(a actions.Action, pressed bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.edges = append(f.edges, fmt.Sprintf("%s:%v", a, pressed))
 }
 func (f *fakeController) Launch(id string) error {
 	f.mu.Lock()
@@ -474,5 +480,20 @@ func TestScreen(t *testing.T) {
 	}
 	if rec := e.do("GET", "/api/screen", "192.168.1.50:5000", nil, nil); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("unpaired LAN browser: %d", rec.Code)
+	}
+}
+
+func TestRemoteHold(t *testing.T) {
+	e := newEnv(t)
+	for _, st := range []string{"down", "up"} {
+		if rec := e.do("POST", "/api/remote", tv, map[string]any{"action": "right", "state": st}, nil); rec.Code != http.StatusNoContent {
+			t.Fatalf("%s: %d %s", st, rec.Code, rec.Body)
+		}
+	}
+	if rec := e.do("POST", "/api/remote", tv, map[string]any{"action": "right", "state": "sideways"}, nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad state: %d", rec.Code)
+	}
+	if got := strings.Join(e.ctl.edges, ","); got != "right:true,right:false" {
+		t.Fatalf("edges: %s", got)
 	}
 }

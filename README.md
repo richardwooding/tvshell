@@ -3,6 +3,8 @@
 A fast-booting TV home screen for single-board computers, starting with the
 Raspberry Pi 4.
 
+![The tvshell home screen on a TV: a clock, the weather and a row of streaming apps](docs/images/home.png)
+
 - **Remote first.** Your TV's own remote drives everything over HDMI-CEC
   (a pure-Go driver for the Linux CEC framework, with no libcec:
   [richardwooding/cec](https://github.com/richardwooding/cec)). Gamepads
@@ -28,6 +30,23 @@ systemd ──► cage ──► chromium --kiosk http://localhost/shell/
 ```
 
 See [docs/architecture.md](docs/architecture.md) for how the pieces fit together.
+
+## Screenshots
+
+A second home-screen page with widgets, each from its own repo: news
+headlines, a forecast, a countdown, world clocks and a photo of the day.
+
+![A home-screen page of widgets: news headlines, a weather forecast, a New Year countdown, world clocks and a photo](docs/images/widgets.png)
+
+The admin page, from a phone or laptop on the same network. Arrange widgets
+on a grid that matches the TV:
+
+![The admin layout editor: the clock, weather and apps row placed on a grid, with a list of widgets to add](docs/images/admin-layout.png)
+
+See what's on the TV and drive it with an on-screen remote, from another
+room:
+
+![The admin Remote tab: a live picture of the TV beside the remote buttons](docs/images/admin-remote.png)
 
 ## Install on a Raspberry Pi
 

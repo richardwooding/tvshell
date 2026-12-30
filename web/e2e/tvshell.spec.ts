@@ -259,6 +259,12 @@ test("a widget installs from a GitHub release and runs sandboxed", async () => {
   const cardBg = (sel: string) => shell.locator(sel).first().evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(await cardBg("tv-widget-frame")).toBe(await cardBg('.cell[data-instance="clock"]'));
   expect(await cardBg("tv-widget-frame")).not.toBe("rgba(0, 0, 0, 0)");
+  // The iframe fills its tile.
+  const fill = await shell.locator("tv-widget-frame").evaluate((f) => {
+    const a = f.getBoundingClientRect(), b = f.querySelector("iframe")!.getBoundingClientRect();
+    return Math.round(b.width - a.width) + "," + Math.round(b.height - a.height);
+  });
+  expect(fill).toBe("0,0");
 
   // The widget's frame must not be same-origin with the shell.
   const sandbox = await shell.locator("tv-widget-frame iframe").getAttribute("sandbox");

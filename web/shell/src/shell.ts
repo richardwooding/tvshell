@@ -249,7 +249,7 @@ export class TvShell extends LitElement {
           body = html`<div class="widget-missing">Too many widgets on this page</div>`;
         } else {
           return html`<tv-widget-frame
-            class="cell widget card"
+            class="cell widget panel"
             style=${style}
             data-instance=${inst.id}
             data-focus-id=${info.interactive ? "w:" + inst.id : nothing}
@@ -257,8 +257,8 @@ export class TvShell extends LitElement {
         }
       }
     }
-    const card = inst.widget === "builtin:apps" ? "" : " card";
-    return html`<div class="cell${card}" style=${style} data-instance=${inst.id}>${body}</div>`;
+    const panel = inst.widget === "builtin:apps" ? "" : " panel";
+    return html`<div class="cell${panel}" style=${style} data-instance=${inst.id}>${body}</div>`;
   }
 
   protected render() {

@@ -33,7 +33,7 @@ See [docs/architecture.md](docs/architecture.md) for how the pieces fit together
 
 ## Screenshots
 
-A second home-screen page with widgets, each from its own repo: news
+A second home-screen page with widgets, each from its own repo: tech news
 headlines, a forecast, a countdown, world clocks and a photo of the day.
 
 ![A home-screen page of widgets: news headlines, a weather forecast, a New Year countdown, world clocks and a photo](docs/images/widgets.png)

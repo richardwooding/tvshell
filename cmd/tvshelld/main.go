@@ -9,9 +9,12 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/richardwooding/tvshell/internal/daemon"
+	"github.com/richardwooding/tvshell/internal/splash"
 	"github.com/richardwooding/tvshell/internal/webui"
 )
 
@@ -25,10 +28,18 @@ func main() {
 		stateDir   = flag.String("state", "", "override state directory")
 		verbose    = flag.Bool("v", false, "debug logging")
 		showVer    = flag.Bool("version", false, "print version and exit")
+		showSplash = flag.String("splash", "", "show the start-up screen in the current Wayland compositor until the daemon at this URL reports the home screen ready (used by the kiosk)")
 	)
 	flag.Parse()
 	if *showVer {
 		fmt.Println(version)
+		return
+	}
+	if *showSplash != "" {
+		if err := splash.Run(context.Background(), strings.TrimRight(*showSplash, "/")+"/api/info", time.Minute); err != nil {
+			fmt.Fprintln(os.Stderr, "splash:", err)
+			os.Exit(1)
+		}
 		return
 	}
 

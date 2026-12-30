@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -71,6 +72,8 @@ type Server struct {
 	proxy   *Proxy
 	started time.Time
 	mux     *http.ServeMux
+	// readyAt is when the shell last reported it had rendered (Unix ms).
+	readyAt atomic.Int64
 }
 
 const sessionCookie = "tvshell_session"
@@ -354,6 +357,9 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 		"uptime":     time.Since(s.started).Round(time.Second).String(),
 		"foreground": s.opts.Controller.Foreground(),
 		"clients":    s.opts.Hub.Clients(),
+		// When the shell last rendered after loading (Unix ms; 0 = not
+		// yet). The start-up splash waits for a time after its own start.
+		"shellReadyAt": s.readyAt.Load(),
 	})
 }
 
@@ -564,6 +570,7 @@ func (s *Server) deleteWallpaper(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
+	s.readyAt.Store(time.Now().UnixMilli())
 	if s.opts.OnReady != nil {
 		s.opts.OnReady()
 	}

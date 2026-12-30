@@ -34,6 +34,12 @@ if [ -f "$PROFILE/Default/Preferences" ]; then
     "$PROFILE/Default/Preferences" || true
 fi
 
+# Start-up screen until the home screen has rendered: Chromium's first
+# start takes 10-15 s on a Pi 4 booting from an SD card. tvshelld is already
+# in memory, so this costs nothing. It quits by itself once the home
+# screen reports ready (or after a minute).
+/usr/bin/tvshelld -splash http://127.0.0.1 &
+
 exec chromium \
   --kiosk \
   --ozone-platform=wayland \

@@ -253,6 +253,12 @@ test("a widget installs from a GitHub release and runs sandboxed", async () => {
   // Transparent over the wallpaper: the frame's colour scheme must match
   // the shell's, or Chromium paints the frame white.
   await expect(frame.locator(":root")).toHaveCSS("color-scheme", "dark");
+  // Widgets size themselves to their tile (cq units), and the clock and
+  // installed widgets sit on the same card.
+  await expect(frame.locator("body")).toHaveCSS("container-type", "size");
+  const cardBg = (sel: string) => shell.locator(sel).first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await cardBg("tv-widget-frame")).toBe(await cardBg('.cell[data-instance="clock"]'));
+  expect(await cardBg("tv-widget-frame")).not.toBe("rgba(0, 0, 0, 0)");
 
   // The widget's frame must not be same-origin with the shell.
   const sandbox = await shell.locator("tv-widget-frame iframe").getAttribute("sandbox");

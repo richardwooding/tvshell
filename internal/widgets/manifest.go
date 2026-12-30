@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"path"
 	"regexp"
 	"strings"
@@ -26,6 +27,10 @@ type Permissions struct {
 	// Hosts the widget may fetch through the tvshell proxy. A leading "*."
 	// matches subdomains.
 	Hosts []string `json:"hosts,omitempty"`
+	// SettingsHosts names string settings that hold URLs, one per line
+	// (feeds, calendars). The proxy also allows the hosts of the URLs
+	// configured in placed instances of the widget.
+	SettingsHosts []string `json:"settingsHosts,omitempty"`
 }
 
 // Manifest describes a widget bundle.
@@ -89,15 +94,44 @@ func (m *Manifest) Validate() error {
 			return fmt.Errorf("manifest: host %q must be a DNS name", h)
 		}
 	}
-	if len(m.Settings) > 0 {
-		var schema struct {
+	var schema struct {
+		Type       string `json:"type"`
+		Properties map[string]struct {
 			Type string `json:"type"`
-		}
+		} `json:"properties"`
+	}
+	if len(m.Settings) > 0 {
 		if err := json.Unmarshal(m.Settings, &schema); err != nil || schema.Type != "object" {
 			return errors.New("manifest: settings must be a JSON Schema with type object")
 		}
 	}
+	for _, f := range m.Permissions.SettingsHosts {
+		if p, ok := schema.Properties[f]; !ok || p.Type != "string" {
+			return fmt.Errorf("manifest: settingsHosts names %q, which must be a string setting", f)
+		}
+	}
 	return nil
+}
+
+// URLHosts returns the hosts of the http(s) URLs in s, one URL per line or
+// separated by spaces. webcal:// counts as https. IP addresses, ports
+// other than the default and malformed URLs are skipped.
+func URLHosts(s string) []string {
+	var out []string
+	for _, f := range strings.Fields(s) {
+		if rest, ok := strings.CutPrefix(f, "webcal://"); ok {
+			f = "https://" + rest
+		}
+		u, err := url.Parse(f)
+		if err != nil || u.Scheme != "https" || u.Port() != "" {
+			continue
+		}
+		h := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+		if hostRe.MatchString(h) && !strings.HasPrefix(h, "*.") && net.ParseIP(h) == nil {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 // AllowsHost reports whether the manifest permits fetching from host.

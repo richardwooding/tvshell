@@ -8,10 +8,12 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/richardwooding/tvshell/internal/layout"
 	"github.com/richardwooding/tvshell/internal/widgets"
 )
 
@@ -29,6 +31,9 @@ const (
 type Proxy struct {
 	Registry *widgets.Registry
 	Signer   *widgets.Signer
+	// Layout supplies the settings of placed widgets, for
+	// permissions.settingsHosts.
+	Layout *layout.Store
 	// AllowPrivate permits private and loopback upstreams (tests only).
 	AllowPrivate bool
 	// Transport replaces the guarded transport (tests only).
@@ -106,10 +111,35 @@ func (p *Proxy) checkURL(m *widgets.Manifest, u *url.URL) error {
 	if u.User != nil {
 		return errors.New("credentials in URLs are not allowed")
 	}
-	if !m.AllowsHost(u.Hostname()) {
-		return fmt.Errorf("host %s is not in the widget's permissions.hosts", u.Hostname())
+	if !m.AllowsHost(u.Hostname()) && !p.settingsAllow(m, u.Hostname()) {
+		return fmt.Errorf("host %s is not in the widget's permissions.hosts or its settings", u.Hostname())
 	}
 	return nil
+}
+
+// settingsAllow reports whether host appears in a URL that the user put in
+// one of the widget's settingsHosts fields, on any placed instance.
+func (p *Proxy) settingsAllow(m *widgets.Manifest, host string) bool {
+	if len(m.Permissions.SettingsHosts) == 0 || p.Layout == nil {
+		return false
+	}
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	for _, pg := range p.Layout.Get().Pages {
+		for _, inst := range pg.Widgets {
+			if inst.Widget != m.ID {
+				continue
+			}
+			for _, f := range m.Permissions.SettingsHosts {
+				v, _ := inst.Settings[f].(string)
+				for _, h := range widgets.URLHosts(v) {
+					if h == host {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (p *Proxy) allow(id string) bool {

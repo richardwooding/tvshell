@@ -185,11 +185,32 @@ export class TvLayoutEditor extends LitElement {
           </select></label
         >`;
       }
+      if (prop.format === "textarea") {
+        return html`<label
+          >${label}
+          <textarea
+            rows="4"
+            spellcheck="false"
+            .value=${v === undefined ? "" : String(v)}
+            @change=${(e: Event) => set((e.target as HTMLTextAreaElement).value)}
+          ></textarea>
+          ${prop.description ? html`<small>${prop.description}</small>` : nothing}
+        </label>`;
+      }
       const numeric = prop.type === "number" || prop.type === "integer";
+      const inputType = numeric
+        ? "number"
+        : prop.format === "password"
+          ? "password"
+          : prop.format === "date"
+            ? "date"
+            : prop.format === "date-time"
+              ? "datetime-local"
+              : "text";
       return html`<label
         >${label}
         <input
-          type=${numeric ? "number" : prop.format === "password" ? "password" : "text"}
+          type=${inputType}
           .value=${v === undefined ? "" : String(v)}
           min=${prop.minimum ?? nothing}
           max=${prop.maximum ?? nothing}

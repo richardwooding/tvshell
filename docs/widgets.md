@@ -52,7 +52,34 @@ workflow that builds and uploads both assets when you push a tag.
 | `sizes` | Allowed spans on the 24×14 grid. The first is the default. |
 | `interactive` | If true, the tile can be focused, and OK sends keys to the widget until Back. |
 | `permissions.hosts` | DNS names `ctx.fetch` may reach. `*.example.org` matches subdomains. IP addresses aren't allowed. |
+| `permissions.settingsHosts` | Names of string settings that hold https URLs, one per line (feeds, calendars). `ctx.fetch` may also reach the hosts of the URLs the user entered there. `webcal://` counts as `https://`. |
 | `settings` | A JSON Schema object. The editor builds a form from properties of type string, number, integer and boolean, with `enum`, `default`, `minimum`, `maximum`, `title` and `description`. |
+
+### Field formats
+
+Set `format` on a string property to change its editor field:
+
+| `format` | Field | Value |
+| --- | --- | --- |
+| `textarea` | Multi-line box | Text; use one item per line for lists |
+| `password` | Hidden text | Text, e.g. a private calendar link |
+| `date` | Date picker | `2027-01-31` |
+| `date-time` | Date and time picker | `2027-01-31T18:30`, local time, no zone |
+
+## Look
+
+The home screen draws a card (a translucent dark panel with rounded
+corners) behind every widget, so leave your page background transparent.
+The frame's `body` is a size container: size text and spacing with
+container units (`cqh`, `cqw`, `cqmin`) so the widget scales with its tile.
+The frame defines these CSS variables:
+
+| Variable | Use |
+| --- | --- |
+| `--tv-text`, `--tv-muted` | Main and secondary text colours |
+| `--tv-accent` | The theme's accent colour |
+| `--tv-font` | The shell's font stack (already the default font) |
+| `--tv-gap` | Standard padding inside the card |
 
 ## Code
 

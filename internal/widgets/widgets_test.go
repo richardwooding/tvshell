@@ -30,14 +30,16 @@ func TestManifestValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	bad := map[string]string{
-		"id":       `"id": "Clock"`,
-		"builtin":  `"id": "builtin.clock"`,
-		"version":  `"version": "1.2"`,
-		"entry":    `"entry": "../evil.js"`,
-		"abs":      `"entry": "/etc/passwd.js"`,
-		"ext":      `"entry": "dist/index.html"`,
-		"host":     `"permissions": {"hosts": ["10.0.0.1"]}`,
-		"settings": `"settings": {"type": "string"}`,
+		"id":                `"id": "Clock"`,
+		"builtin":           `"id": "builtin.clock"`,
+		"version":           `"version": "1.2"`,
+		"entry":             `"entry": "../evil.js"`,
+		"abs":               `"entry": "/etc/passwd.js"`,
+		"ext":               `"entry": "dist/index.html"`,
+		"host":              `"permissions": {"hosts": ["10.0.0.1"]}`,
+		"settings":          `"settings": {"type": "string"}`,
+		"settingsHosts":     `"permissions": {"settingsHosts": ["feeds"]}`,
+		"settingsHostsBool": `"permissions": {"settingsHosts": ["format24h"]}`,
 	}
 	for name, field := range bad {
 		key := strings.SplitN(field, ":", 2)[0]
@@ -71,6 +73,14 @@ func TestAllowsHost(t *testing.T) {
 		if got := m.AllowsHost(host); got != want {
 			t.Errorf("AllowsHost(%q) = %v, want %v", host, got, want)
 		}
+	}
+}
+
+func TestURLHosts(t *testing.T) {
+	got := URLHosts("https://Feeds.Example.com/a.xml\n  webcal://cal.example.org/x.ics http://plain.example.net/\nhttps://10.0.0.1/x https://a.example.com:8443/ junk")
+	want := []string{"feeds.example.com", "cal.example.org"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("URLHosts = %v, want %v", got, want)
 	}
 }
 

@@ -86,7 +86,7 @@ func New(opts Options) *Server {
 	s := &Server{
 		opts:    opts,
 		log:     opts.Log,
-		proxy:   &Proxy{Registry: opts.Widgets, Signer: opts.Signer, AllowPrivate: opts.AllowPrivateProxy},
+		proxy:   &Proxy{Registry: opts.Widgets, Signer: opts.Signer, Layout: opts.Layout, AllowPrivate: opts.AllowPrivateProxy},
 		started: time.Now(),
 		mux:     http.NewServeMux(),
 	}

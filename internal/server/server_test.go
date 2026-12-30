@@ -347,6 +347,51 @@ func TestProxyAllowlist(t *testing.T) {
 	}
 }
 
+func TestProxySettingsHosts(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("<rss/>"))
+	}))
+	defer upstream.Close()
+	e := newEnv(t)
+	e.srv.proxy.Transport = rewrite{to: upstream.URL}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, _ := zw.Create(widgets.ManifestFile)
+	w.Write([]byte(`{"id":"io.github.test.feed","name":"Feed","version":"1.0.0","entry":"index.js",
+		"sizes":[{"w":4,"h":3}],"permissions":{"settingsHosts":["feeds"]},
+		"settings":{"type":"object","properties":{"feeds":{"type":"string","format":"textarea"}}}}`))
+	w, _ = zw.Create("index.js")
+	w.Write([]byte("export {}"))
+	zw.Close()
+	if _, err := e.reg.InstallZip(buf.Bytes(), "local:test", ""); err != nil {
+		t.Fatal(err)
+	}
+	tok := e.srv.opts.Signer.Token("io.github.test.feed")
+	get := func(u string) int {
+		return e.do("GET", "/api/proxy?url="+u, tv, nil, map[string]string{proxyTokenHeader: tok}).Code
+	}
+	if c := get("https://news.example.com/rss"); c != http.StatusForbidden {
+		t.Fatalf("before the feed is configured: %d", c)
+	}
+	l := e.srv.opts.Layout.Get()
+	l.Pages[0].Widgets = append(l.Pages[0].Widgets, layout.Instance{
+		ID: "feed1", Widget: "io.github.test.feed", X: 20, Y: 0, W: 4, H: 3,
+		Settings: map[string]any{"feeds": "https://news.example.com/rss\nhttps://blog.example.org/atom.xml"},
+	})
+	if _, err := e.srv.opts.Layout.Put(l); err != nil {
+		t.Fatal(err)
+	}
+	for u, want := range map[string]int{
+		"https://news.example.com/rss":   200,
+		"https://blog.example.org/other": 200,
+		"https://evil.example/x":         http.StatusForbidden,
+	} {
+		if c := get(u); c != want {
+			t.Errorf("%s: %d, want %d", u, c, want)
+		}
+	}
+}
+
 func TestProxyRefusesPrivateAddresses(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("private upstream must not be reached")

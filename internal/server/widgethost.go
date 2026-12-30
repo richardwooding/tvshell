@@ -35,7 +35,7 @@ var hostTmpl = template.Must(template.New("host").Parse(`<!doctype html>
 <html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="{{.CSP}}">
 <meta name="color-scheme" content="dark">
-<style>:root{color-scheme:dark}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;color:#fff;font-family:system-ui,sans-serif}</style>
+<style>:root{color-scheme:dark;--tv-text:#fff;--tv-muted:rgb(255 255 255 / 68%);--tv-font:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;--tv-gap:4cqmin}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;color:var(--tv-text);font-family:var(--tv-font)}body{container-type:size}</style>
 </head><body>
 <script type="module" nonce="{{.Nonce}}">
 import { boot } from "{{.Origin}}/sdk/runtime.js";

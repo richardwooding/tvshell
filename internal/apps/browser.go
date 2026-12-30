@@ -255,6 +255,32 @@ func (b *Browser) ForegroundApp() (App, bool) {
 	return App{}, false
 }
 
+// backgroundGuardJS stops media from starting while the app is behind the
+// shell. Chromium here never marks a tab it switched away from as hidden
+// (every tab stays "visible"), so sites like YouTube happily start a video,
+// with sound, while the home screen is in front.
+const backgroundGuardJS = `(() => {
+  if (window.__tvshellGuard) return;
+  window.__tvshellGuard = true;
+  const stop = (e) => {
+    if (window.__tvshellBackground && e.target instanceof HTMLMediaElement) e.target.pause();
+  };
+  document.addEventListener("play", stop, true);
+  document.addEventListener("playing", stop, true);
+})()`
+
+// setBackground marks a tab as behind the shell (pausing its media and
+// keeping it paused) or in front again.
+func setBackground(ctx context.Context, background bool) {
+	js := "window.__tvshellBackground = false"
+	if background {
+		js = "window.__tvshellBackground = true; document.querySelectorAll('video,audio').forEach(m => m.pause())"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	_, _ = chromedp.Run(ctx, chromedp.Evaluate[any](js))
+}
+
 func activate(ctx context.Context) error {
 	c := chromedp.FromContext(ctx)
 	if c == nil || c.Target == nil {
@@ -286,11 +312,7 @@ func (b *Browser) ShowShell() error {
 		return errors.New("browser not started")
 	}
 	if prev != nil {
-		go func() {
-			ctx, cancel := context.WithTimeout(prev.ctx, 2*time.Second)
-			defer cancel()
-			_, _ = chromedp.Run(ctx, chromedp.Evaluate[any](`document.querySelectorAll('video,audio').forEach(m => m.pause())`))
-		}()
+		go setBackground(prev.ctx, true)
 	}
 	if err := activate(shell); err != nil {
 		return err
@@ -304,11 +326,16 @@ func (b *Browser) Launch(app App) error {
 	b.mu.Lock()
 	shell := b.shellCtx
 	t, ok := b.tabs[app.ID]
+	prev := b.tabs[b.foreground]
 	b.mu.Unlock()
 	if shell == nil {
 		return errors.New("browser not started")
 	}
+	if prev != nil && prev != t {
+		go setBackground(prev.ctx, true)
+	}
 	if ok {
+		setBackground(t.ctx, false)
 		if err := activate(t.ctx); err == nil {
 			b.touch(app.ID)
 			b.setForeground(app.ID)
@@ -391,8 +418,13 @@ func (b *Browser) openTab(shell context.Context, app App, background bool) (cont
 			return nil, nil, fmt.Errorf("user agent for %s: %w", app.ID, err)
 		}
 	}
+	run := true
+	if _, err := chromedp.Call(ctx, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{
+		Source: backgroundGuardJS, RunImmediately: &run,
+	}); err != nil {
+		b.log.Warn("background media guard not loaded", "app", app.ID, "err", err)
+	}
 	if app.Assist {
-		run := true
 		if _, err := chromedp.Call(ctx, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{
 			Source: assistJS, WorldName: "tvshell", RunImmediately: &run,
 		}); err != nil {
@@ -432,6 +464,12 @@ func (b *Browser) Prewarm(app App) error {
 	b.mu.Unlock()
 	b.log.Info("prewarming app", "app", app.ID)
 	b.navigate(ctx, app)
+	b.mu.Lock()
+	front := b.foreground == app.ID
+	b.mu.Unlock()
+	if !front {
+		setBackground(ctx, true)
+	}
 	return nil
 }
 

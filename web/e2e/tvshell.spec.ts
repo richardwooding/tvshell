@@ -317,6 +317,47 @@ test("text typed on a phone fills in a sign-in form in the app", async () => {
   await expect.poll(async () => (await api("GET", "/api/info")).foreground).toBe("");
 });
 
+test("an app behind the home screen can't start playing media", async () => {
+  await api("POST", "/api/apps/testapp/launch");
+  const app = await waitForPage((u) => u.endsWith("/app"));
+  await expect(app.locator("h1")).toHaveText("Test app");
+  // A second of silence as a WAV, in an <audio> the test can play at will.
+  await app.evaluate(() => {
+    const rate = 8000, n = rate, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+    const str = (o: number, t: string) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    str(0, "RIFF"); v.setUint32(4, 36 + n, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate, true);
+    v.setUint16(32, 1, true); v.setUint16(34, 8, true); str(36, "data"); v.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+    const a = document.createElement("audio");
+    a.src = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+    a.loop = true;
+    a.muted = true;
+    document.body.append(a);
+  });
+  const play = () =>
+    app.evaluate(async () => {
+      const a = document.querySelector("audio")!;
+      await a.play().catch(() => {});
+      await new Promise((r) => setTimeout(r, 300));
+      return a.paused;
+    });
+  expect(await play()).toBe(false); // in front: plays
+
+  await api("POST", "/api/remote", { action: "home" });
+  await expect.poll(async () => (await api("GET", "/api/info")).foreground).toBe("");
+  await expect.poll(() => app.evaluate(() => document.querySelector("audio")!.paused)).toBe(true);
+  // The site tries to start it again (YouTube does) while the home screen is up.
+  expect(await play()).toBe(true);
+
+  await api("POST", "/api/apps/testapp/launch");
+  await expect.poll(async () => (await api("GET", "/api/info")).foreground).toBe("testapp");
+  expect(await play()).toBe(false); // in front again: plays
+  await app.evaluate(() => document.querySelector("audio")!.remove());
+  await api("POST", "/api/remote", { action: "home" });
+  await expect.poll(async () => (await api("GET", "/api/info")).foreground).toBe("");
+});
+
 test("Back on an app's first page goes home, and relaunching shows the app", async () => {
   await api("POST", "/api/apps/testapp/launch");
   const app = await waitForPage((u) => u.includes("/app"));

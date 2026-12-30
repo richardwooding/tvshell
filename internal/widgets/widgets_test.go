@@ -76,6 +76,28 @@ func TestAllowsHost(t *testing.T) {
 	}
 }
 
+func TestLoadSignerKeepsTokensAcrossRestarts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "widget-key")
+	a, err := LoadSigner(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok := a.Token("io.github.example.clock")
+	b, err := LoadSigner(path) // the daemon restarted
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, ok := b.Verify(tok); !ok || id != "io.github.example.clock" {
+		t.Fatalf("token from before the restart: %q %v", id, ok)
+	}
+	if fi, _ := os.Stat(path); fi.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("key file is readable by others: %v", fi.Mode())
+	}
+	if _, ok := NewSigner().Verify(tok); ok {
+		t.Fatal("a different key must not verify the token")
+	}
+}
+
 func TestURLHosts(t *testing.T) {
 	got := URLHosts("https://Feeds.Example.com/a.xml\n  webcal://cal.example.org/x.ics http://plain.example.net/\nhttps://10.0.0.1/x https://a.example.com:8443/ junk")
 	want := []string{"feeds.example.com", "cal.example.org"}

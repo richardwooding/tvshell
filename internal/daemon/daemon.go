@@ -100,8 +100,13 @@ func (d *Daemon) Run(ctx context.Context, assets fs.FS) error {
 	}
 	shellURL := "http://" + loopbackURLHost(ln.Addr()) + "/shell/"
 
+	signer, err := widgets.LoadSigner(state("widget-key"))
+	if err != nil {
+		d.log.Warn("widget key not kept; widgets need a reload after a restart", "err", err)
+		signer = widgets.NewSigner()
+	}
 	srv := server.New(server.Options{
-		Layout: store, Apps: d.catalog, Widgets: reg, Signer: widgets.NewSigner(), Wallpapers: walls,
+		Layout: store, Apps: d.catalog, Widgets: reg, Signer: signer, Wallpapers: walls,
 		Controller: d, Hub: d.hub, Pairing: pairing, Assets: assets,
 		RequirePairing: cfg.Admin.RequirePairing, Hostnames: cfg.Admin.Hostnames,
 		Version: d.version, Log: d.log, OnReady: d.onShellReady,

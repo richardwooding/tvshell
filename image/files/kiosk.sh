@@ -42,6 +42,7 @@ fi
 
 exec chromium \
   --kiosk \
+  --force-dark-mode \
   --ozone-platform=wayland \
   --user-data-dir="$PROFILE" \
   --remote-debugging-port=9222 \

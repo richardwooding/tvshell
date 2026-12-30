@@ -19,7 +19,9 @@ body {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
-  background: #000;
+  /* The splash's and default wallpaper's dark blue: no black frame while
+     the layout and wallpaper load. */
+  background: #0b1020;
   color: #fff;
   cursor: none;
   user-select: none;

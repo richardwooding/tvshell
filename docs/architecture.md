@@ -84,6 +84,14 @@ shows a 6-digit PIN for 2 minutes, five wrong tries invalidate it, and a
 success sets an HttpOnly, SameSite=Strict session cookie. Loopback (the TV
 itself) is trusted.
 
+The Device tab lists paired browsers by a name taken from the User-Agent
+("iPhone · Safari") with when each was last used, and can forget one or
+all of them; "Sign out" in the header forgets the current browser. The list
+names browsers by a short hash of their token, never the token. A forgotten
+browser's WebSocket is closed at once (code 1008), so it stops receiving
+updates and returns to the pairing screen. "Last used" is written to disk at
+most every 10 minutes per browser, to spare the SD card.
+
 ## HTTP security
 
 - **DNS rebinding.** The Host header must be localhost, an IP, a `*.local`

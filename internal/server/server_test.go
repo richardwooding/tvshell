@@ -176,9 +176,9 @@ func TestPINLockout(t *testing.T) {
 	p, _ := NewPairing("")
 	pin := p.Start()
 	for range maxPINAttempts {
-		p.Confirm("000000x")
+		p.Confirm("000000x", "")
 	}
-	if _, err := p.Confirm(pin); err == nil {
+	if _, err := p.Confirm(pin, ""); err == nil {
 		t.Fatal("PIN should be invalidated after too many attempts")
 	}
 }

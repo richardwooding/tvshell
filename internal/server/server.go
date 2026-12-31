@@ -120,13 +120,17 @@ func (s *Server) routes() {
 
 	// Events
 	m.HandleFunc("GET /ws", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.opts.Hub.serve(w, r, isLoopback(r))
+		s.opts.Hub.serve(w, r, isLoopback(r), s.sessionToken(r))
 	}))
 
 	// Pairing (open to LAN clients)
 	m.HandleFunc("POST /api/pair/start", s.pairStart)
 	m.HandleFunc("POST /api/pair/confirm", s.pairConfirm)
 	m.HandleFunc("GET /api/pair/status", s.pairStatus)
+	m.HandleFunc("POST /api/pair/signout", s.signOut)
+	m.HandleFunc("GET /api/devices", s.authed(s.listDevices))
+	m.HandleFunc("DELETE /api/devices/{id}", s.authed(s.forgetDevice))
+	m.HandleFunc("DELETE /api/devices", s.authed(s.forgetAllDevices))
 
 	// API
 	m.HandleFunc("GET /api/info", s.authed(s.info))
@@ -226,7 +230,11 @@ func (s *Server) paired(r *http.Request) bool {
 		return true
 	}
 	c, err := r.Cookie(sessionCookie)
-	return err == nil && s.opts.Pairing.Valid(c.Value)
+	if err != nil || !s.opts.Pairing.Valid(c.Value) {
+		return false
+	}
+	s.opts.Pairing.NameIfUnknown(c.Value, browserName(r.UserAgent()))
+	return true
 }
 
 func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
@@ -338,7 +346,7 @@ func (s *Server) pairConfirm(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	tok, err := s.opts.Pairing.Confirm(strings.TrimSpace(body.PIN))
+	tok, err := s.opts.Pairing.Confirm(strings.TrimSpace(body.PIN), browserName(r.UserAgent()))
 	if err != nil {
 		writeErr(w, http.StatusForbidden, err)
 		return
@@ -352,7 +360,74 @@ func (s *Server) pairConfirm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) pairStatus(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]bool{"paired": s.paired(r), "required": s.opts.RequirePairing})
+	writeJSON(w, http.StatusOK, map[string]bool{
+		"paired": s.paired(r), "required": s.opts.RequirePairing,
+		// Whether this browser holds a session it could sign out of (not the
+		// TV itself, or a LAN browser when pairing is off).
+		"signedIn": s.opts.Pairing.Valid(s.sessionToken(r)),
+	})
+}
+
+// sessionToken returns the browser's session cookie value, if any.
+func (s *Server) sessionToken(r *http.Request) string {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+func clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: "", Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteStrictMode, MaxAge: -1,
+	})
+}
+
+// signOut forgets the asking browser. Open to unpaired browsers: it only
+// ever removes the caller's own session.
+func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
+	tok := s.sessionToken(r)
+	if tok != "" {
+		if err := s.opts.Pairing.RevokeToken(tok); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		s.opts.Hub.Disconnect(func(t string) bool { return t == tok })
+	}
+	clearSessionCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.opts.Pairing.Devices(s.sessionToken(r)))
+}
+
+func (s *Server) forgetDevice(w http.ResponseWriter, r *http.Request) {
+	tok, err := s.opts.Pairing.Revoke(r.PathValue("id"))
+	if errors.Is(err, ErrNoDevice) {
+		writeErr(w, http.StatusNotFound, err)
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	s.opts.Hub.Disconnect(func(t string) bool { return t == tok })
+	if tok == s.sessionToken(r) {
+		clearSessionCookie(w)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) forgetAllDevices(w http.ResponseWriter, r *http.Request) {
+	if err := s.opts.Pairing.RevokeAll(); err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	s.opts.Hub.Disconnect(func(string) bool { return true })
+	clearSessionCookie(w)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // --- API -------------------------------------------------------------------

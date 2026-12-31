@@ -552,6 +552,42 @@ test("the Remote tab shows what's on the TV", async () => {
   await admin.close();
 });
 
+test("the Device tab lists paired browsers; forgetting this one signs it out", async () => {
+  const admin = await context.newPage();
+  await admin.goto(`${DAEMON}/admin/`);
+  // Pair this browser the way a phone would: ask, read the PIN off the TV.
+  await admin.evaluate(() =>
+    fetch("/api/pair/start", { method: "POST", headers: { "X-Tvshell-Client": "admin" } }),
+  );
+  const pin = (await shell.locator(".overlay.pin .pin-code").textContent())!.trim();
+  expect(pin).toMatch(/^\d{6}$/);
+  const status = await admin.evaluate(
+    (p) =>
+      fetch("/api/pair/confirm", {
+        method: "POST",
+        headers: { "X-Tvshell-Client": "admin", "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: p }),
+      }).then((r) => r.status),
+    pin,
+  );
+  expect(status).toBe(200);
+  await expect(shell.locator(".overlay.pin")).toHaveCount(0);
+
+  await admin.reload();
+  await expect(admin.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await admin.getByRole("button", { name: "Device" }).click();
+  const row = admin.locator(".devices tr").filter({ hasText: "This browser" });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Last used just now");
+
+  admin.once("dialog", (d) => d.accept());
+  await row.getByRole("button", { name: "Forget (sign out)" }).click();
+  await expect(admin.getByRole("heading", { name: "Pair this browser with your TV" })).toBeVisible();
+  await expect(admin.locator(".banner.ok")).toContainText("forgotten");
+  expect(await api("GET", "/api/devices")).toEqual([]);
+  await admin.close();
+});
+
 test("a pasted setting can be saved without leaving the field first", async () => {
   const admin = await context.newPage();
   await admin.goto(`${DAEMON}/admin/`);

@@ -26,8 +26,10 @@ type Hub struct {
 }
 
 type client struct {
-	send  chan []byte
-	shell bool
+	send    chan []byte
+	shell   bool
+	session string        // session token of a paired browser, if any
+	kick    chan struct{} // closed to disconnect the client
 }
 
 // NewHub returns an empty hub.
@@ -67,12 +69,25 @@ func (h *Hub) Clients() int {
 	return len(h.clients)
 }
 
-func (h *Hub) serve(w http.ResponseWriter, r *http.Request, shell bool) {
+// Disconnect closes the connections of browsers whose session token is
+// forgotten (gone reports true), so a forgotten phone stops getting updates.
+func (h *Hub) Disconnect(gone func(session string) bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients {
+		if c.session != "" && gone(c.session) {
+			close(c.kick)
+			delete(h.clients, c)
+		}
+	}
+}
+
+func (h *Hub) serve(w http.ResponseWriter, r *http.Request, shell bool, session string) {
 	conn, err := websocket.Accept(w, r, nil) // same-origin only
 	if err != nil {
 		return
 	}
-	c := &client{send: make(chan []byte, 64), shell: shell}
+	c := &client{send: make(chan []byte, 64), shell: shell, session: session, kick: make(chan struct{})}
 	h.mu.Lock()
 	h.clients[c] = struct{}{}
 	h.mu.Unlock()
@@ -89,6 +104,9 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, shell bool) {
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-c.kick:
+			_ = conn.Close(websocket.StatusPolicyViolation, "this browser was signed out")
 			return
 		case b := <-c.send:
 			wctx, cancel := context.WithTimeout(ctx, 5*time.Second)

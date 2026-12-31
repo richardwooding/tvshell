@@ -14,6 +14,28 @@ interface WallpaperItem {
   size: number;
 }
 
+interface Device {
+  id: string;
+  name: string;
+  created: string;
+  lastSeen?: string;
+  current: boolean;
+}
+
+/** "just now", "5 minutes ago", "3 days ago"; a date beyond a month. */
+function ago(iso: string | undefined): string {
+  if (!iso) return "unknown";
+  const t = new Date(iso);
+  const s = (Date.now() - t.getTime()) / 1000;
+  if (s < 90) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} minutes ago`;
+  if (s < 2 * 3600) return "an hour ago";
+  if (s < 86400) return `${Math.round(s / 3600)} hours ago`;
+  if (s < 2 * 86400) return "yesterday";
+  if (s < 30 * 86400) return `${Math.round(s / 86400)} days ago`;
+  return t.toLocaleDateString();
+}
+
 interface Info {
   version: string;
   hostname: string;
@@ -41,6 +63,9 @@ const REMOTE_KEYS: Record<string, string> = {
 export class TvAdmin extends LitElement {
   private tab: Tab = "layout";
   private paired?: boolean;
+  /** This browser holds a session it can sign out of (not the TV itself). */
+  private signedIn = false;
+  private devices?: Device[];
   private pinRequested = false;
   private state?: State;
   private draft?: Layout;
@@ -155,8 +180,9 @@ export class TvAdmin extends LitElement {
   }
 
   private async start() {
-    const s = await api.get<{ paired: boolean }>("/api/pair/status");
+    const s = await api.get<{ paired: boolean; signedIn?: boolean }>("/api/pair/status");
     this.paired = s.paired;
+    this.signedIn = !!s.signedIn;
     if (this.paired) await this.reload();
     this.requestUpdate();
   }
@@ -191,11 +217,154 @@ export class TvAdmin extends LitElement {
       }
       this.requestUpdate();
     };
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       this.ws = undefined;
+      // 1008: the server dropped this browser because it was forgotten.
+      if (ev.code === 1008) {
+        this.signedOut("This browser was signed out from another device. Pair again to continue.");
+        return;
+      }
       setTimeout(() => this.paired && this.connectWS(), 3000);
     };
     this.ws = ws;
+  }
+
+  /** Back to the pairing screen after this browser's session ended. */
+  private signedOut(message: string) {
+    this.paired = false;
+    this.signedIn = false;
+    this.pinRequested = false;
+    this.state = undefined;
+    this.draft = undefined;
+    this.dirty = false;
+    this.devices = undefined;
+    this.info = undefined;
+    this.live = false;
+    this.error = "";
+    this.message = message;
+    this.dropWS();
+    this.requestUpdate();
+  }
+
+  /** Closes the live connection without treating it as a remote sign-out. */
+  private dropWS() {
+    const ws = this.ws;
+    this.ws = undefined;
+    if (ws) {
+      ws.onclose = null;
+      ws.close();
+    }
+  }
+
+  private unsavedWarning() {
+    return this.dirty ? " Unsaved layout changes will be lost." : "";
+  }
+
+  private async signOut() {
+    if (!confirm(`Sign out this browser? You'll need a new PIN from the TV to come back.${this.unsavedWarning()}`)) return;
+    try {
+      this.dropWS(); // the server is about to close it
+      await api.send("POST", "/api/pair/signout");
+      this.signedOut("Signed out.");
+    } catch (e) {
+      this.fail(e);
+      if (this.paired) this.connectWS(); // if it was dropped for a sign-out that failed
+    }
+  }
+
+  private async loadDevices() {
+    try {
+      this.devices = await api.get<Device[]>("/api/devices");
+    } catch (e) {
+      this.fail(e);
+    }
+    this.requestUpdate();
+  }
+
+  private async forgetDevice(d: Device) {
+    const q = d.current
+      ? `Forget this browser (${d.name})? It's the one you're using, so you'll be signed out.${this.unsavedWarning()}`
+      : `Forget ${d.name}? It will need a new PIN from the TV to use the admin again.`;
+    if (!confirm(q)) return;
+    try {
+      if (d.current) this.dropWS();
+      await api.send("DELETE", `/api/devices/${encodeURIComponent(d.id)}`);
+      if (d.current) {
+        this.signedOut("This browser was forgotten. Pair again to continue.");
+        return;
+      }
+      this.message = `Forgot ${d.name}.`;
+      await this.loadDevices();
+    } catch (e) {
+      this.fail(e);
+      if (this.paired) this.connectWS(); // if it was dropped for a sign-out that failed
+    }
+  }
+
+  private async forgetAll() {
+    const n = this.devices?.length ?? 0;
+    const self = this.signedIn ? ", including this one" : "";
+    if (
+      !confirm(
+        `Forget all ${n} paired device${n === 1 ? "" : "s"}? Every phone and computer${self} will need a new PIN from the TV.${this.signedIn ? this.unsavedWarning() : ""}`,
+      )
+    )
+      return;
+    try {
+      if (this.signedIn) this.dropWS();
+      await api.send("DELETE", "/api/devices");
+      if (this.signedIn) {
+        this.signedOut("All paired devices were forgotten, including this browser. Pair again to continue.");
+        return;
+      }
+      this.message = "Forgot all paired devices.";
+      await this.loadDevices();
+    } catch (e) {
+      this.fail(e);
+      if (this.paired) this.connectWS(); // if it was dropped for a sign-out that failed
+    }
+  }
+
+  private viewDevices() {
+    if (!this.devices) {
+      void this.loadDevices();
+      return html`<section><h3>Paired devices</h3><p class="muted">Loading…</p></section>`;
+    }
+    const list = this.devices;
+    return html`<section class="devices">
+      <h3>Paired devices</h3>
+      <p class="muted">
+        Phones and computers that can use this admin. Forget one you no longer use, or one you've lost; it will need a
+        new PIN from the TV to come back. The TV itself never needs pairing.
+      </p>
+      ${list.length === 0
+        ? html`<p class="muted">No paired devices.</p>`
+        : html`<table>
+            ${list.map(
+              (d) =>
+                html`<tr>
+                  <td>
+                    <strong>${d.name}</strong>
+                    ${d.current ? html`<span class="tag">This browser</span>` : nothing}
+                    <div class="muted small">
+                      Last used ${ago(d.lastSeen)} · paired ${new Date(d.created).toLocaleDateString()}
+                    </div>
+                  </td>
+                  <td class="actions">
+                    <button class="danger" @click=${() => this.forgetDevice(d)}>
+                      ${d.current ? "Forget (sign out)" : "Forget"}
+                    </button>
+                  </td>
+                </tr>`,
+            )}
+          </table>`}
+      <div class="row">
+        <button class="ghost" @click=${() => this.loadDevices()}>Refresh</button>
+        ${list.length > 0
+          ? html`<button class="danger" @click=${() => this.forgetAll()}>Forget all devices</button>`
+          : nothing}
+      </div>
+    </section>`;
   }
 
   private fail(e: unknown) {
@@ -694,7 +863,8 @@ export class TvAdmin extends LitElement {
           this.requestUpdate();
         })
         .catch((e) => this.fail(e));
-      return html`<p class="muted">Loading…</p>`;
+      return html`<p class="muted">Loading…</p>
+        ${this.viewDevices()}`;
     }
     const i = this.info;
     return html`<section>
@@ -706,7 +876,8 @@ export class TvAdmin extends LitElement {
         <tr><th>Connected screens</th><td>${i.clients}</td></tr>
       </table>
       <button class="ghost" @click=${() => (this.info = undefined) || this.requestUpdate()}>Refresh</button>
-    </section>`;
+    </section>
+    ${this.viewDevices()}`;
   }
 
   protected render() {
@@ -746,6 +917,11 @@ export class TvAdmin extends LitElement {
               </button>`,
           )}
         </nav>
+        ${this.signedIn
+          ? html`<button class="ghost signout" title="Forget this browser" @click=${() => this.signOut()}>
+              Sign out
+            </button>`
+          : nothing}
       </header>
       ${this.banner()}
       <main>${view()}</main>

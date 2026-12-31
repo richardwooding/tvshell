@@ -78,7 +78,13 @@ the hostname to `tvshell`, and tunes the boot. Configuration lives in
 
 Each controller works the way its own console does: Xbox A, PlayStation ✕
 and Nintendo A select. Tested with a PlayStation 5 DualSense and a Switch Pro
-Controller over USB. Keyboard volume and mute keys change the TV's volume
+Controller over USB.
+
+To use a controller without a cable, pair it over Bluetooth from the admin:
+**Device → Bluetooth controllers → Pair a controller**. A paired DualSense
+reconnects when you press its PS button. Switch controllers pair, but
+Linux often can't reconnect them later; **Pair again** fixes that in one
+step, or use a USB cable. Keyboard volume and mute keys change the TV's volume
 over HDMI-CEC.
 
 Holding a direction repeats it. The remote also works inside the streaming

@@ -22,6 +22,11 @@ interface Device {
   current: boolean;
 }
 
+/** Nintendo Switch controllers, which often don't reconnect over Bluetooth on Linux. */
+function nintendo(d: BtDevice): boolean {
+  return /pro controller|joy-con|nintendo/i.test(d.name);
+}
+
 /** "just now", "5 minutes ago", "3 days ago"; a date beyond a month. */
 function ago(iso: string | undefined): string {
   if (!iso) return "unknown";
@@ -88,6 +93,8 @@ export class TvAdmin extends LitElement {
   /** Addresses being paired from this browser. */
   private btBusy = new Set<string>();
   private btError = "";
+  /** Controllers being paired again: paired automatically when they show up in the search. */
+  private btRepair = new Set<string>();
   private pinRequested = false;
   private state?: State;
   private draft?: Layout;
@@ -358,6 +365,13 @@ export class TvAdmin extends LitElement {
       if (document.visibilityState === "visible") {
         try {
           this.bt = await api.get<BtStatus>("/api/bluetooth");
+          for (const d of this.bt.devices) {
+            if (!d.paired && this.btRepair.has(d.address) && !this.btBusy.has(d.address)) {
+              this.btRepair.delete(d.address);
+              void this.btPair(d);
+            }
+          }
+          if (!this.bt.scanning) this.btRepair.clear();
         } catch (e) {
           if (e instanceof ApiError && e.status === 401) {
             this.fail(e);
@@ -402,6 +416,21 @@ export class TvAdmin extends LitElement {
       this.bt = await api.get<BtStatus>("/api/bluetooth");
     } catch {
       /* the poll will catch up */
+    }
+    this.requestUpdate();
+  }
+
+  /** Forgets a controller that won't reconnect and pairs it afresh as soon as the search finds it. */
+  private async btPairAgain(d: BtDevice) {
+    this.btError = "";
+    this.message = "";
+    try {
+      await api.send("DELETE", `/api/bluetooth/devices/${encodeURIComponent(d.address)}`);
+      this.btRepair.add(d.address);
+      await this.btScan();
+      this.message = `Put ${d.name} in pairing mode now. It pairs by itself when it's found.`;
+    } catch (e) {
+      this.btError = e instanceof Error ? e.message : String(e);
     }
     this.requestUpdate();
   }
@@ -452,8 +481,21 @@ export class TvAdmin extends LitElement {
                       ${kindLabel(d)}${d.battery !== undefined ? html` · battery ${d.battery}%` : nothing}
                       ${d.connected ? nothing : html` · press its PS or Home button to connect`}
                     </div>
+                    ${!d.connected && nintendo(d)
+                      ? html`<div class="muted small">
+                          Switch controllers often won't reconnect over Bluetooth on Linux. If it doesn't, use
+                          <em>Pair again</em>, or plug it in with a USB cable.
+                        </div>`
+                      : nothing}
                   </td>
-                  <td class="actions"><button class="danger" @click=${() => this.btForget(d)}>Forget</button></td>
+                  <td class="actions">
+                    ${d.connected
+                      ? nothing
+                      : html`<button class="ghost" title="Forget it and pair it again" @click=${() => this.btPairAgain(d)}>
+                          Pair again
+                        </button>`}
+                    <button class="danger" @click=${() => this.btForget(d)}>Forget</button>
+                  </td>
                 </tr>`,
             )}
           </table>`

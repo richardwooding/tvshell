@@ -1,0 +1,13 @@
+[Unit]
+Description=tvshell: turn cloud-init off after the first-boot setup
+Documentation=https://github.com/richardwooding/tvshell
+After=cloud-final.service
+ConditionPathExists=/etc/cloud
+ConditionPathExists=!/etc/cloud/cloud-init.disabled
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/tvshell/setup.sh cloud-init-off
+
+[Install]
+WantedBy=multi-user.target

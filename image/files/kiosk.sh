@@ -19,6 +19,17 @@ done
 # 1366x768 TVs, which the Pi 4 draws skewed).
 # video=HDMI-A-1:1360x768M@60 -> output HDMI-A-1, 1360x768, 60 Hz.
 VIDEO="$(tr ' ' '\n' </proc/cmdline | sed -n 's/^video=\(HDMI-[^:]*\):\([0-9]*x[0-9]*\)[A-Za-z]*\(@[0-9.]*\)\{0,1\}.*/\1 \2\3/p' | head -n1)"
+# No video= (a fresh SD card image, or another TV): many cheap TVs prefer
+# 1366x768, which the Pi 4 draws skewed, so use 1360x768 on those.
+if [ -z "$VIDEO" ]; then
+  for c in /sys/class/drm/card*-HDMI-A-*; do
+    [ "$(cat "$c/status" 2>/dev/null)" = connected ] || continue
+    if [ "$(head -n1 "$c/modes" 2>/dev/null)" = 1366x768 ]; then
+      VIDEO="${c##*/card[0-9]-} 1360x768@60"
+    fi
+    break
+  done
+fi
 if [ -n "$VIDEO" ] && command -v wlr-randr >/dev/null; then
   set -- $VIDEO
   out="$1"; mode="$2"

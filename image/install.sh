@@ -35,7 +35,12 @@ fi
 apt-get install -y "$DEB"
 
 echo "==> Hostname: tvshell (edit at http://tvshell.local/admin/)"
-if [ "$(hostname)" = "raspberrypi" ]; then
+# Building an SD card image (TVSHELL_IMAGE=1) runs this in a chroot: no
+# running system to ask, so edit the files.
+if [ "${TVSHELL_IMAGE:-}" = 1 ]; then
+  echo tvshell >/etc/hostname
+  sed -i 's/\braspberrypi\b/tvshell/g' /etc/hosts
+elif [ "$(hostname)" = "raspberrypi" ]; then
   hostnamectl set-hostname tvshell
   sed -i 's/\braspberrypi\b/tvshell/g' /etc/hosts
 fi
@@ -80,30 +85,9 @@ if ! grep -q "video=HDMI" "$CMDLINE"; then
   done
 fi
 
-# Sound. ALSA's default is the headphone jack; send it to the HDMI port the
-# TV is on instead (HDMI-A-1 -> vc4hdmi0, HDMI-A-2 -> vc4hdmi1). An
-# /etc/asound.conf not written by tvshell is left alone.
-if [ ! -e /etc/asound.conf ] || grep -q "^# tvshell" /etc/asound.conf; then
-  for c in /sys/class/drm/card*-HDMI-A-*; do
-    [ "$(cat "$c/status" 2>/dev/null)" = connected ] || continue
-    n="${c##*-HDMI-A-}"
-    card="vc4hdmi$((n - 1))"
-    grep -q "\[$card" /proc/asound/cards || break
-    echo "    sound: $card"
-    cat >/etc/asound.conf <<ASOUND
-# tvshell: play sound on the TV over HDMI (HDMI-A-$n)
-pcm.!default {
-  type plug
-  slave.pcm "hdmi:CARD=$card,DEV=0"
-}
-ctl.!default {
-  type hw
-  card $card
-}
-ASOUND
-    break
-  done
-fi
+# Sound: send it to the HDMI port the TV is on (also done at every boot by
+# tvshell-sound.service, so a fresh image adapts to its TV).
+/usr/lib/tvshell/setup.sh sound || true
 
 # Services that cost boot time and are not needed on a TV box. Bluetooth is
 # kept: wireless game controllers use it.
@@ -113,14 +97,18 @@ for unit in NetworkManager-wait-online.service ModemManager.service \
   systemctl mask "$unit" 2>/dev/null || true
 done
 
-# cloud-init sets the Pi up on its first boot after Raspberry Pi Imager
-# (user, Wi-Fi, SSH keys, Raspberry Pi Connect sign-in), then only costs
-# ~2 s on every boot. Turn it off once that first boot has finished.
-# Re-flashing the card brings it back for the next first boot.
-# TVSHELL_KEEP_CLOUD_INIT=1 leaves it on.
-if [ -d /etc/cloud ] && [ -e /var/lib/cloud/instance/boot-finished ] && [ "${TVSHELL_KEEP_CLOUD_INIT:-}" != 1 ]; then
-  touch /etc/cloud/cloud-init.disabled
-  echo "    cloud-init: off (first-boot setup is done)"
+# cloud-init applies Raspberry Pi Imager's settings on the first boot, then
+# only costs ~2 s per boot: tvshell-cloud-init-off.service turns it off
+# once that first boot has finished. TVSHELL_KEEP_CLOUD_INIT=1 leaves it on.
+if [ "${TVSHELL_KEEP_CLOUD_INIT:-}" = 1 ]; then
+  mkdir -p /etc/tvshell && touch /etc/tvshell/keep-cloud-init
 fi
+/usr/lib/tvshell/setup.sh cloud-init-off || true
 
-echo "==> Done. Reboot to start tvshell."
+if [ "${TVSHELL_IMAGE:-}" = 1 ]; then
+  apt-get clean
+  rm -rf /var/lib/apt/lists/*
+  echo "==> Done (image)."
+else
+  echo "==> Done. Reboot to start tvshell."
+fi

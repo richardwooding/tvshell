@@ -1,0 +1,85 @@
+name: image
+
+# The flashable SD card image. Called by the release workflow for a tag
+# (adds the image to that release), or run by hand to test the current code
+# (keeps the image as a workflow artifact; nothing is published).
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # Released: the release's own arm64 package.
+      - name: Download the release package
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p deb
+          gh release download "$TAG" -D deb -p '*_linux_arm64.deb' -p checksums.txt
+          (cd deb && sha256sum -c --ignore-missing checksums.txt)
+          echo "VERSION=${TAG#v}" >>"$GITHUB_ENV"
+
+      # By hand: build the package from this commit.
+      - uses: actions/setup-go@v6
+        if: inputs.tag == ''
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v4
+        if: inputs.tag == ''
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v5
+        if: inputs.tag == ''
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: goreleaser/goreleaser-action@v6
+        if: inputs.tag == ''
+        with:
+          args: release --snapshot --clean --skip=publish
+      - name: Pick the snapshot package
+        if: inputs.tag == ''
+        run: |
+          mkdir -p deb
+          cp dist/*_linux_arm64.deb deb/
+          v="$(dpkg-deb -f deb/*.deb Version)"
+          echo "VERSION=$v" >>"$GITHUB_ENV"
+
+      - name: Build the image
+        run: sudo sh image/build-image.sh deb/*_linux_arm64.deb "$VERSION" out
+
+      - name: Add to the release
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          cd out
+          sha256sum tvshell-*.img.xz >image-checksums.txt
+          gh release upload "$TAG" tvshell-*.img.xz tvshell-*-imager.json image-checksums.txt --clobber
+
+      - name: Keep as an artifact
+        if: inputs.tag == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: tvshell-image-${{ env.VERSION }}
+          path: out/
+          compression-level: 0
+          retention-days: 7

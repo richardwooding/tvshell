@@ -43,6 +43,13 @@ nfpms:
       - src: image/files/kiosk.sh
         dst: /usr/lib/tvshell/kiosk.sh
         file_info: { mode: 0755 }
+      - src: image/files/setup.sh
+        dst: /usr/lib/tvshell/setup.sh
+        file_info: { mode: 0755 }
+      - src: image/files/tvshell-sound.service
+        dst: /usr/lib/systemd/system/tvshell-sound.service
+      - src: image/files/tvshell-cloud-init-off.service
+        dst: /usr/lib/systemd/system/tvshell-cloud-init-off.service
       - src: image/files/70-tvshell.rules
         dst: /usr/lib/udev/rules.d/70-tvshell.rules
       - src: image/files/modules-load.conf

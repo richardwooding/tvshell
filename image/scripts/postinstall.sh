@@ -22,15 +22,22 @@ for name in default left_ptr arrow top_left_arrow pointer hand1 hand2 text xterm
   zoom-in zoom-out vertical-text; do
   [ "$name" = left_ptr ] || ln -sf left_ptr "$CURSORS/$name"
 done
-udevadm control --reload-rules 2>/dev/null || true
-udevadm trigger 2>/dev/null || true
-modprobe uinput 2>/dev/null || true
-if [ -d /run/systemd/system ]; then
-  systemctl daemon-reload
-  systemctl enable tvshelld.service tvshell-kiosk.service
-  systemctl enable --now tvshell-update.path || true
+# Enabling units works without a running systemd too: SD card images are
+# built in a chroot. Only starting and restarting need it.
+if command -v systemctl >/dev/null; then
+  systemctl enable tvshelld.service tvshell-kiosk.service tvshell-update.path \
+    tvshell-sound.service tvshell-cloud-init-off.service
   systemctl set-default graphical.target
   systemctl disable getty@tty1.service 2>/dev/null || true
+fi
+# A running system (not an image build in a chroot, where these would
+# touch the build machine's devices).
+if [ -d /run/systemd/system ]; then
+  udevadm control --reload-rules 2>/dev/null || true
+  udevadm trigger 2>/dev/null || true
+  modprobe uinput 2>/dev/null || true
+  systemctl daemon-reload
+  systemctl start tvshell-update.path || true
   # Upgrade (dpkg: "configure <old version>"; rpm: 2): run the new version
   # now. Restart, not try-restart: packages before 0.2.1 stopped the services
   # in preremove, even on upgrade.

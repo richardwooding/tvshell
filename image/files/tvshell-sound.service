@@ -1,0 +1,12 @@
+[Unit]
+Description=tvshell: send sound to the HDMI port the TV is on
+Documentation=https://github.com/richardwooding/tvshell
+Before=tvshell-kiosk.service
+After=systemd-modules-load.service sound.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/tvshell/setup.sh sound
+
+[Install]
+WantedBy=multi-user.target

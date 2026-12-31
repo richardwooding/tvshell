@@ -20,6 +20,7 @@ import (
 
 	"github.com/richardwooding/tvshell/internal/actions"
 	"github.com/richardwooding/tvshell/internal/apps"
+	"github.com/richardwooding/tvshell/internal/bluetooth"
 	"github.com/richardwooding/tvshell/internal/input/cecmap"
 	"github.com/richardwooding/tvshell/internal/input/gamepad"
 	"github.com/richardwooding/tvshell/internal/input/uinput"
@@ -37,12 +38,12 @@ type Daemon struct {
 	version string
 	started time.Time
 
-	router  *actions.Router
+	router *actions.Router
 
 	// Buttons held from the admin, released automatically if the browser
 	// never sends the release (closed tab, lost Wi-Fi).
-	heldMu sync.Mutex
-	held   map[actions.Action]*time.Timer
+	heldMu  sync.Mutex
+	held    map[actions.Action]*time.Timer
 	browser *apps.Browser
 	catalog *apps.Catalog
 	hub     *server.Hub
@@ -113,9 +114,16 @@ func (d *Daemon) Run(ctx context.Context, assets fs.FS) error {
 		d.log.Warn("widget key not kept; widgets need a reload after a restart", "err", err)
 		signer = widgets.NewSigner()
 	}
+	var bt server.Bluetooth
+	if m, err := bluetooth.Open(d.log); err != nil {
+		d.log.Info("bluetooth unavailable", "err", err)
+	} else {
+		defer func() { _ = m.Close() }()
+		bt = m
+	}
 	srv := server.New(server.Options{
 		Layout: store, Apps: d.catalog, Widgets: reg, Signer: signer, Wallpapers: walls,
-		Controller: d, Hub: d.hub, Pairing: pairing, Assets: assets,
+		Controller: d, Hub: d.hub, Pairing: pairing, Assets: assets, Bluetooth: bt,
 		RequirePairing: cfg.Admin.RequirePairing, Hostnames: cfg.Admin.Hostnames, ScreenView: cfg.Admin.ScreenView,
 		Version: d.version, Log: d.log, OnReady: d.onShellReady,
 	})

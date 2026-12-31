@@ -68,6 +68,8 @@ type Options struct {
 	OnReady func()
 	// AllowPrivateProxy lets the widget proxy reach private addresses (tests).
 	AllowPrivateProxy bool
+	// Bluetooth pairs controllers from the admin; nil when there's none.
+	Bluetooth Bluetooth
 	// ScreenView lets paired browsers see what's on the TV (GET /api/screen).
 	ScreenView bool
 }
@@ -131,6 +133,10 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/devices", s.authed(s.listDevices))
 	m.HandleFunc("DELETE /api/devices/{id}", s.authed(s.forgetDevice))
 	m.HandleFunc("DELETE /api/devices", s.authed(s.forgetAllDevices))
+	m.HandleFunc("GET /api/bluetooth", s.authed(s.btStatus))
+	m.HandleFunc("POST /api/bluetooth/scan", s.authed(s.btScan))
+	m.HandleFunc("POST /api/bluetooth/devices/{addr}/pair", s.authed(s.btPair))
+	m.HandleFunc("DELETE /api/bluetooth/devices/{addr}", s.authed(s.btForget))
 
 	// API
 	m.HandleFunc("GET /api/info", s.authed(s.info))

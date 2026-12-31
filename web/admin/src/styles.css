@@ -469,3 +469,21 @@ header .signout {
   margin-top: 12px;
   flex-wrap: wrap;
 }
+
+/* Bluetooth controllers (Device tab) */
+.bt .row {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+.bt-search {
+  margin-top: 12px;
+  padding: 12px 16px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius);
+}
+.bt-search ul {
+  margin: 6px 0 10px;
+  padding-left: 20px;
+  line-height: 1.5;
+}

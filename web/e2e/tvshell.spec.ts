@@ -576,6 +576,8 @@ test("the Device tab lists paired browsers; forgetting this one signs it out", a
   await admin.reload();
   await expect(admin.getByRole("button", { name: "Sign out" })).toBeVisible();
   await admin.getByRole("button", { name: "Device" }).click();
+  // No Bluetooth on the test machine: the section says so instead of failing.
+  await expect(admin.locator("section.bt")).toContainText("This TV has no Bluetooth");
   const row = admin.locator(".devices tr").filter({ hasText: "This browser" });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Last used just now");

@@ -36,6 +36,23 @@ function ago(iso: string | undefined): string {
   return t.toLocaleDateString();
 }
 
+interface BtDevice {
+  address: string;
+  name: string;
+  kind?: "controller" | "keyboard" | "pointer";
+  paired: boolean;
+  connected: boolean;
+  battery?: number;
+  pairing?: boolean;
+}
+
+interface BtStatus {
+  available: boolean;
+  powered: boolean;
+  scanning: boolean;
+  devices: BtDevice[];
+}
+
 interface Info {
   version: string;
   hostname: string;
@@ -66,6 +83,11 @@ export class TvAdmin extends LitElement {
   /** This browser holds a session it can sign out of (not the TV itself). */
   private signedIn = false;
   private devices?: Device[];
+  private bt?: BtStatus;
+  private btPolling = false;
+  /** Addresses being paired from this browser. */
+  private btBusy = new Set<string>();
+  private btError = "";
   private pinRequested = false;
   private state?: State;
   private draft?: Layout;
@@ -238,6 +260,7 @@ export class TvAdmin extends LitElement {
     this.draft = undefined;
     this.dirty = false;
     this.devices = undefined;
+    this.bt = undefined;
     this.info = undefined;
     this.live = false;
     this.error = "";
@@ -323,6 +346,144 @@ export class TvAdmin extends LitElement {
       this.fail(e);
       if (this.paired) this.connectWS(); // if it was dropped for a sign-out that failed
     }
+  }
+
+  // --- Bluetooth controllers (Device tab) ---
+
+  /** Refreshes the Bluetooth list every 2 s while the Device tab is open and visible. */
+  private async pollBluetooth() {
+    if (this.btPolling) return;
+    this.btPolling = true;
+    while (this.tab === "device" && this.paired && this.isConnected) {
+      if (document.visibilityState === "visible") {
+        try {
+          this.bt = await api.get<BtStatus>("/api/bluetooth");
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 401) {
+            this.fail(e);
+            break;
+          }
+          this.btError = e instanceof Error ? e.message : String(e);
+        }
+        this.requestUpdate();
+      }
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    this.btPolling = false;
+  }
+
+  private async btScan() {
+    this.btError = "";
+    this.requestUpdate();
+    try {
+      await api.send("POST", "/api/bluetooth/scan");
+      this.bt = await api.get<BtStatus>("/api/bluetooth");
+    } catch (e) {
+      this.btError = e instanceof Error ? e.message : String(e);
+    }
+    this.requestUpdate();
+  }
+
+  private async btPair(d: BtDevice) {
+    this.btError = "";
+    this.btBusy.add(d.address);
+    this.requestUpdate();
+    try {
+      await api.send("POST", `/api/bluetooth/devices/${encodeURIComponent(d.address)}/pair`);
+      this.message =
+        d.kind === "controller"
+          ? `Paired ${d.name}. Next time, just press its PS or Home button to connect it.`
+          : `Paired ${d.name}.`;
+    } catch (e) {
+      this.btError = e instanceof Error ? e.message : String(e);
+    }
+    this.btBusy.delete(d.address);
+    try {
+      this.bt = await api.get<BtStatus>("/api/bluetooth");
+    } catch {
+      /* the poll will catch up */
+    }
+    this.requestUpdate();
+  }
+
+  private async btForget(d: BtDevice) {
+    if (!confirm(`Forget ${d.name}? To use it again, you'll need to pair it again.`)) return;
+    this.btError = "";
+    try {
+      await api.send("DELETE", `/api/bluetooth/devices/${encodeURIComponent(d.address)}`);
+      this.message = `Forgot ${d.name}.`;
+      this.bt = await api.get<BtStatus>("/api/bluetooth");
+    } catch (e) {
+      this.btError = e instanceof Error ? e.message : String(e);
+    }
+    this.requestUpdate();
+  }
+
+  private viewBluetooth() {
+    void this.pollBluetooth();
+    const bt = this.bt;
+    const head = html`<h3>Bluetooth controllers</h3>`;
+    if (!bt) return html`<section class="bt">${head}<p class="muted">Loading…</p></section>`;
+    if (!bt.available)
+      return html`<section class="bt">
+        ${head}
+        <p class="muted">This TV has no Bluetooth. Controllers still work plugged in with a USB cable.</p>
+      </section>`;
+    const paired = bt.devices.filter((d) => d.paired);
+    const found = bt.devices.filter((d) => !d.paired);
+    const kindLabel = (d: BtDevice) =>
+      (d.kind && { controller: "Controller", keyboard: "Keyboard", pointer: "Mouse" }[d.kind]) || "Device";
+    return html`<section class="bt">
+      ${head}
+      <p class="muted">
+        Pair a PlayStation, Switch or Xbox controller to use it without a cable. Once paired, it connects by itself when
+        you press its PS or Home button.
+      </p>
+      ${this.btError ? html`<p class="errors">${this.btError}</p>` : nothing}
+      ${paired.length
+        ? html`<table>
+            ${paired.map(
+              (d) =>
+                html`<tr>
+                  <td>
+                    <strong>${d.name}</strong>
+                    ${d.connected ? html`<span class="tag">Connected</span>` : nothing}
+                    <div class="muted small">
+                      ${kindLabel(d)}${d.battery !== undefined ? html` · battery ${d.battery}%` : nothing}
+                      ${d.connected ? nothing : html` · press its PS or Home button to connect`}
+                    </div>
+                  </td>
+                  <td class="actions"><button class="danger" @click=${() => this.btForget(d)}>Forget</button></td>
+                </tr>`,
+            )}
+          </table>`
+        : html`<p class="muted">No controllers paired yet.</p>`}
+      ${bt.scanning
+        ? html`<div class="bt-search">
+            <p><strong>Searching…</strong> Put the controller in pairing mode now:</p>
+            <ul class="muted">
+              <li><strong>PlayStation:</strong> hold <em>Create</em> (or <em>Share</em>) and the <em>PS</em> button until the light flashes quickly.</li>
+              <li><strong>Switch Pro Controller or Joy-Con:</strong> hold the small sync button until the lights run back and forth.</li>
+              <li><strong>Xbox:</strong> hold the pair button on top until the Xbox button flashes quickly.</li>
+            </ul>
+            ${found.length
+              ? html`<table>
+                  ${found.map((d) => {
+                    const busy = d.pairing || this.btBusy.has(d.address);
+                    return html`<tr>
+                      <td><strong>${d.name}</strong><div class="muted small">${kindLabel(d)} found</div></td>
+                      <td class="actions">
+                        <button ?disabled=${busy} @click=${() => this.btPair(d)}>${busy ? "Pairing…" : "Pair"}</button>
+                      </td>
+                    </tr>`;
+                  })}
+                </table>`
+              : html`<p class="muted small">Nothing found yet.</p>`}
+          </div>`
+        : html`<div class="row">
+            <button @click=${() => this.btScan()}>${found.length ? "Search again" : "Pair a controller"}</button>
+          </div>`}
+    </section>`;
   }
 
   private viewDevices() {
@@ -864,7 +1025,7 @@ export class TvAdmin extends LitElement {
         })
         .catch((e) => this.fail(e));
       return html`<p class="muted">Loading…</p>
-        ${this.viewDevices()}`;
+        ${this.viewBluetooth()} ${this.viewDevices()}`;
     }
     const i = this.info;
     return html`<section>
@@ -877,7 +1038,7 @@ export class TvAdmin extends LitElement {
       </table>
       <button class="ghost" @click=${() => (this.info = undefined) || this.requestUpdate()}>Refresh</button>
     </section>
-    ${this.viewDevices()}`;
+    ${this.viewBluetooth()} ${this.viewDevices()}`;
   }
 
   protected render() {

@@ -29,7 +29,7 @@ type Pairing struct {
 	expires  time.Time
 	attempts int
 	sessions map[string]*session // token -> session
-	saved    time.Time            // when sessions were last written
+	saved    time.Time           // when sessions were last written
 }
 
 // session is one paired browser. The token itself is never shown: browsers

@@ -42,8 +42,14 @@ export interface WidgetContext {
   /**
    * Interactive widgets: a key while entered. Keys are DOM key names such
    * as "ArrowUp", "Enter", "MediaPlayPause".
+   *
+   * Return false for a key you don't use (Left and Right in a vertical list,
+   * anything while there is nothing to move through): the shell then leaves
+   * the widget and handles the key itself, so the remote never seems dead.
+   * Returning nothing counts as handled. A widget with no key listener
+   * passes every key back.
    */
-  onKey(cb: (key: string) => void): Unsubscribe;
+  onKey(cb: (key: string) => boolean | void): Unsubscribe;
   /** The page holding the widget was shown or hidden; pause work when hidden. */
   onVisibility(cb: (visible: boolean) => void): Unsubscribe;
 

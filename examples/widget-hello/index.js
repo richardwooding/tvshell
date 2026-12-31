@@ -18,6 +18,9 @@ const widget = {
       ctx.onEnter(() => ($(".status").textContent = "Interacting: press Back to leave")),
       ctx.onExit(() => ($(".status").textContent = "Press OK to interact")),
       ctx.onKey((k) => {
+        // Keys this widget doesn't use go back to the shell, which leaves
+        // the widget and moves on: the remote never seems dead.
+        if (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp") return false;
         $(".key").textContent = `Last key: ${k}`;
         if (k === "Enter") ctx.exit();
       }),

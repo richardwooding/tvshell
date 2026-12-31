@@ -14,6 +14,7 @@ export class TvWidgetFrame extends HTMLElement {
   private accent = "#4f8cff";
   error = "";
   onExit?: () => void;
+  onUnhandled?: (key: string) => void;
 
   configure(info: WidgetInfo, instance: Instance, accent: string) {
     const changedSource = !this.info || this.info.id !== info.id || this.info.version !== info.version;
@@ -82,6 +83,9 @@ export class TvWidgetFrame extends HTMLElement {
         break;
       case "exit":
         this.onExit?.();
+        break;
+      case "unhandled":
+        this.onUnhandled?.(m.key);
         break;
       case "error":
         this.error = m.message;

@@ -37,6 +37,8 @@ export type FromWidget =
   | { tvshell: 1; type: "ready" }
   | { tvshell: 1; type: "mounted" }
   | { tvshell: 1; type: "exit" }
+  /** The widget didn't use this key: the shell leaves the widget and handles it. */
+  | { tvshell: 1; type: "unhandled"; key: string }
   | { tvshell: 1; type: "error"; message: string };
 
 export function isMessage<T extends { tvshell: 1; type: string }>(data: unknown): data is T {

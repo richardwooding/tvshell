@@ -23,13 +23,20 @@ class Emitter<T> {
     return () => this.ls.delete(cb);
   }
   emit(v: T) {
+    this.emitAll(v);
+  }
+  /** Calls every listener and returns what each returned. */
+  emitAll(v: T): unknown[] {
+    const out: unknown[] = [];
     for (const l of this.ls) {
       try {
-        l(v);
+        out.push((l as (v: T) => unknown)(v));
       } catch (e) {
         console.error(e);
+        out.push(undefined); // a failing listener still had the key
       }
     }
+    return out;
   }
 }
 
@@ -75,9 +82,14 @@ export async function boot(cfg: BootConfig): Promise<void> {
       case "exit":
         exitE.emit();
         break;
-      case "key":
-        keyE.emit(m.key);
+      case "key": {
+        // Unhandled only if no listener used it (false from every one; a
+        // widget without listeners uses nothing). Nothing returned counts
+        // as handled, as before.
+        const results = keyE.emitAll(m.key);
+        if (results.every((r) => r === false)) post({ tvshell: 1, type: "unhandled", key: m.key });
         break;
+      }
       case "visibility":
         visE.emit(m.visible);
         break;

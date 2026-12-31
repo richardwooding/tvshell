@@ -334,6 +334,13 @@ test("a widget installs from a GitHub release and runs sandboxed", async () => {
   await expect(shell.locator("tv-widget-frame.focused")).toHaveCount(1);
   await api("POST", "/api/remote", { action: "back" });
   await expect(frame.locator(".status")).toHaveText("Press OK to interact");
+  // A key the widget doesn't use takes the remote back to the shell.
+  await api("POST", "/api/remote", { action: "ok" });
+  await expect(shell.locator("tv-widget-frame.entered")).toHaveCount(1);
+  await api("POST", "/api/remote", { action: "up" }); // the widget passes Up back
+  await expect(shell.locator("tv-widget-frame.entered")).toHaveCount(0);
+  await expect(frame.locator(".status")).toHaveText("Press OK to interact");
+  await expect(frame.locator(".key")).toHaveText("Last key: ArrowDown"); // Up never reached it
   // Down from the widget lands on whichever app tile sits beneath it.
   await api("POST", "/api/remote", { action: "down" });
   await expect(shell.locator("tv-widget-frame.focused")).toHaveCount(0);

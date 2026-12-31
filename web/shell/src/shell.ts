@@ -156,6 +156,24 @@ export class TvShell extends LitElement {
     }
   };
 
+  /**
+   * The entered widget didn't use a key. For a navigation key, leave the
+   * widget and move as if it hadn't been entered, so an entered widget never
+   * makes the remote seem dead. Other keys (OK, media keys) are dropped:
+   * OK would only enter the widget again.
+   */
+  private onUnhandled(frame: TvWidgetFrame, key: string) {
+    if (this.entered !== frame) return;
+    const dir = directionForKey(key);
+    if (!dir && !NEXT_KEYS.has(key) && !PREV_KEYS.has(key) && !MENU_KEYS.has(key)) return;
+    this.exitWidget();
+    if (dir) this.move(dir);
+    else if (NEXT_KEYS.has(key)) this.setPage(this.page + 1);
+    else if (PREV_KEYS.has(key)) this.setPage(this.page - 1, "right");
+    else void this.openMenu();
+    this.requestUpdate();
+  }
+
   private move(dir: Direction) {
     const cands = this.focusables();
     const cur = this.el(this.focused);
@@ -339,6 +357,7 @@ export class TvShell extends LitElement {
           this.exitWidget();
           this.requestUpdate();
         };
+        f.onUnhandled = (key) => this.onUnhandled(f, key);
       }
     }
     if (this.entered && !this.entered.isConnected) this.entered = undefined;

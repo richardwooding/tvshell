@@ -209,6 +209,18 @@ test("holding an admin remote button repeats it, like the real remote", async ()
   await expect.poll(focusedApp).toBe("disneyplus");
 });
 
+test("browser shortcuts like F12 (DevTools) are swallowed in the shell", async () => {
+  await shell.evaluate(() => {
+    (window as unknown as { __prevented: string[] }).__prevented = [];
+    window.addEventListener("keydown", (e) => (window as unknown as { __prevented: string[] }).__prevented.push(`${e.key}:${e.defaultPrevented}`));
+  });
+  await shell.keyboard.press("F12");
+  await shell.keyboard.press("Control+Shift+KeyI");
+  await shell.keyboard.press("Control+KeyU");
+  const seen = await shell.evaluate(() => (window as unknown as { __prevented: string[] }).__prevented);
+  expect(seen).toEqual(expect.arrayContaining(["F12:true", "I:true", "u:true"]));
+});
+
 test("keyboard navigation works in the shell", async () => {
   await shell.keyboard.press("ArrowLeft");
   await expect.poll(focusedApp).toBe("netflix");

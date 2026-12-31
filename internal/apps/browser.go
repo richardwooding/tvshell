@@ -267,6 +267,15 @@ const backgroundGuardJS = `(() => {
   };
   document.addEventListener("play", stop, true);
   document.addEventListener("playing", stop, true);
+  // Browser shortcuts a keyboard can hit by accident (Logitech volume keys
+  // send F12 without Fn): DevTools, view source, print, save, open. In the
+  // kiosk they only bring up dialogs that the remote can't close.
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (e.key === "F12" || (mod && e.shiftKey && "ijck".includes(k)) || (mod && !e.shiftKey && "upso".includes(k))) {
+      e.preventDefault();
+    }
+  }, true);
 })()`
 
 // setBackground marks a tab as behind the shell (pausing its media and

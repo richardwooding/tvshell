@@ -5,6 +5,8 @@ package gamepad
 import (
 	"context"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -14,7 +16,23 @@ import (
 	"github.com/richardwooding/tvshell/internal/actions"
 )
 
-const keyHomepage = 172 // KEY_HOMEPAGE: the "home" key on media keyboards and air mice
+// Media keys read from keyboards and air mice (input-event-codes.h).
+const (
+	keyMute       = 113
+	keyVolumeDown = 114
+	keyVolumeUp   = 115
+	keyHomepage   = 172 // the "home" key on media keyboards and air mice
+)
+
+// mediaKeys are the keyboard keys tvshelld acts on itself: Home goes to the
+// home screen, and volume goes to the TV over CEC (the browser can't change
+// it). Everything else on a keyboard goes straight to the browser.
+var mediaKeys = map[uint16]actions.Action{
+	keyHomepage:   actions.Home,
+	keyVolumeUp:   actions.VolumeUp,
+	keyVolumeDown: actions.VolumeDown,
+	keyMute:       actions.Mute,
+}
 
 // Scanner discovers gamepads (and media keyboards' Home key) and reports
 // edges. Devices are re-scanned periodically, so hotplug just works.
@@ -71,8 +89,8 @@ func (s *Scanner) scan(ctx context.Context, out func(actions.Edge)) {
 		switch {
 		case IsGamepad(keys):
 			kind = "gamepad"
-		case hasKey(keys, keyHomepage):
-			kind = "home-key"
+		case (hasKey(keys, keyHomepage) || hasKey(keys, keyVolumeUp)) && !isCECRemote(p.Path):
+			kind = "media-keys"
 		default:
 			_ = dev.Close()
 			continue
@@ -117,7 +135,7 @@ func (s *Scanner) read(ctx context.Context, dev *evdev.InputDevice, p evdev.Inpu
 		}
 		tr = NewTranslator(nil, axes)
 	} else {
-		tr = NewTranslator(map[uint16]actions.Action{keyHomepage: actions.Home}, nil)
+		tr = NewTranslator(mediaKeys, nil)
 	}
 
 	go func() {
@@ -142,10 +160,24 @@ func (s *Scanner) read(ctx context.Context, dev *evdev.InputDevice, p evdev.Inpu
 			return
 		}
 		for _, e := range tr.Translate(Event{Type: uint16(ev.Type), Code: uint16(ev.Code), Value: ev.Value}) {
-			if kind == "home-key" {
+			if kind == "media-keys" {
 				e.Source = actions.SourceKeyboard
 			}
 			out(e)
 		}
 	}
+}
+
+// isCECRemote reports whether an input device is the kernel's HDMI-CEC
+// remote-control passthrough (an rc device with the "cec" protocol). The TV
+// remote already reaches tvshelld over /dev/cec0; reading this copy too
+// would send a TV-remote volume press back to the TV a second time.
+func isCECRemote(devPath string) bool {
+	dev, err := filepath.EvalSymlinks(filepath.Join("/sys/class/input", filepath.Base(devPath), "device"))
+	if err != nil {
+		return false
+	}
+	// .../rc/rcN/inputM: the rc device is the parent.
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(dev), "protocols"))
+	return err == nil && strings.Contains(string(b), "cec")
 }

@@ -48,6 +48,7 @@ type Daemon struct {
 	hub     *server.Hub
 	sink    keys.Sink
 	cecDev  atomic.Pointer[cec.Device]
+	cecAd   atomic.Pointer[cec.Adapter]
 
 	triggers  chan actions.Trigger
 	readyOnce sync.Once
@@ -199,6 +200,7 @@ func (d *Daemon) runCEC(ctx context.Context) {
 		events := make(chan cec.Event, 32)
 		dev := cec.NewDevice(ad, cec.Options{OSDName: d.cfg.CEC.OSDName, WakeTV: d.cfg.CEC.WakeTV}, events, d.log)
 		d.cecDev.Store(dev)
+		d.cecAd.Store(ad)
 		devCtx, cancel := context.WithCancel(ctx)
 		go func() {
 			for {
@@ -212,6 +214,7 @@ func (d *Daemon) runCEC(ctx context.Context) {
 		}()
 		err = dev.Run(devCtx)
 		d.cecDev.Store(nil)
+		d.cecAd.Store(nil)
 		cancel()
 		_ = ad.Close()
 		if err != nil {
@@ -267,6 +270,32 @@ func (d *Daemon) dispatch(ctx context.Context) {
 	}
 }
 
+var tvVolumeKeys = map[actions.Action]cec.Key{
+	actions.VolumeUp:   cec.KeyVolumeUp,
+	actions.VolumeDown: cec.KeyVolumeDown,
+	actions.Mute:       cec.KeyMute,
+}
+
+// tvKey presses and releases a remote key on the TV over CEC (one step:
+// held keys repeat through the router). False if CEC isn't connected or the
+// TV didn't take it.
+func (d *Daemon) tvKey(k cec.Key) bool {
+	ad := d.cecAd.Load()
+	if ad == nil {
+		return false
+	}
+	from := ad.State().Logical
+	if from == cec.AddrUnregistered {
+		return false
+	}
+	if err := ad.Transmit(cec.New(from, cec.AddrTV, cec.OpUserControlPressed, byte(k))); err != nil {
+		d.log.Warn("cec: tv key failed", "key", k, "err", err)
+		return false
+	}
+	_ = ad.Transmit(cec.New(from, cec.AddrTV, cec.OpUserControlReleased))
+	return true
+}
+
 func (d *Daemon) execute(t actions.Trigger) {
 	switch t.Action {
 	case actions.Home:
@@ -275,6 +304,13 @@ func (d *Daemon) execute(t actions.Trigger) {
 			d.log.Warn("home failed", "err", err)
 		}
 		return
+	case actions.VolumeUp, actions.VolumeDown, actions.Mute:
+		// The TV owns the volume: its own remote changes it directly. From a
+		// keyboard, gamepad or the admin, ask the TV over CEC. Without CEC,
+		// fall through to the key in the page.
+		if t.Source != actions.SourceCEC && d.tvKey(tvVolumeKeys[t.Action]) {
+			return
+		}
 	case actions.Power:
 		if dev := d.cecDev.Load(); dev != nil {
 			if dev.Active() {

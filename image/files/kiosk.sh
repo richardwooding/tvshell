@@ -85,8 +85,28 @@ run_chromium() {
 # once. This script (cage's client) stays running, so the TV never sits on
 # a black screen until someone restarts the service; tvshelld reconnects by
 # itself.
+#
+# Chromium also exits when cage is shutting down (the service stopping or
+# restarting). This script then has to exit too, or cage waits for it until
+# systemd kills it: it runs in the login session, so systemd's stop signal
+# only reaches cage. A compositor that's shutting down no longer answers.
+compositor_running() {
+  command -v wlr-randr >/dev/null || return 0
+  timeout 2 wlr-randr >/dev/null 2>&1
+}
+quick=0
 while :; do
+  started=$(date +%s)
   run_chromium || true
+  if ! compositor_running; then
+    exit 0
+  fi
+  # Several quick exits in a row: let cage and systemd start over.
+  if [ $(($(date +%s) - started)) -lt 10 ]; then quick=$((quick + 1)); else quick=0; fi
+  if [ "$quick" -ge 3 ]; then
+    echo "kiosk: chromium keeps exiting; restarting the kiosk" >&2
+    exit 1
+  fi
   echo "kiosk: chromium exited; starting it again" >&2
   mark_clean_exit
   sleep 1

@@ -70,6 +70,8 @@ type Options struct {
 	AllowPrivateProxy bool
 	// Bluetooth pairs controllers from the admin; nil when there's none.
 	Bluetooth Bluetooth
+	// Updates checks for and installs tvshell updates; nil disables them.
+	Updates Updates
 	// ScreenView lets paired browsers see what's on the TV (GET /api/screen).
 	ScreenView bool
 }
@@ -133,6 +135,10 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/devices", s.authed(s.listDevices))
 	m.HandleFunc("DELETE /api/devices/{id}", s.authed(s.forgetDevice))
 	m.HandleFunc("DELETE /api/devices", s.authed(s.forgetAllDevices))
+	m.HandleFunc("GET /api/update", s.authed(s.updateStatus))
+	m.HandleFunc("POST /api/update/check", s.authed(s.updateCheck))
+	m.HandleFunc("POST /api/update/install", s.authed(s.updateInstall))
+	m.HandleFunc("PUT /api/update/settings", s.authed(s.updateSettings))
 	m.HandleFunc("GET /api/bluetooth", s.authed(s.btStatus))
 	m.HandleFunc("POST /api/bluetooth/scan", s.authed(s.btScan))
 	m.HandleFunc("POST /api/bluetooth/devices/{addr}/pair", s.authed(s.btPair))

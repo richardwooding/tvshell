@@ -27,6 +27,7 @@ import (
 	"github.com/richardwooding/tvshell/internal/keys"
 	"github.com/richardwooding/tvshell/internal/layout"
 	"github.com/richardwooding/tvshell/internal/server"
+	"github.com/richardwooding/tvshell/internal/update"
 	"github.com/richardwooding/tvshell/internal/wallpaper"
 	"github.com/richardwooding/tvshell/internal/widgets"
 )
@@ -53,6 +54,11 @@ type Daemon struct {
 
 	triggers  chan actions.Trigger
 	readyOnce sync.Once
+
+	// For automatic updates: when the last input arrived (Unix ns) and
+	// whether the TV said it went to standby.
+	lastInput atomic.Int64
+	tvStandby atomic.Bool
 }
 
 // New prepares a daemon.
@@ -114,6 +120,12 @@ func (d *Daemon) Run(ctx context.Context, assets fs.FS) error {
 		d.log.Warn("widget key not kept; widgets need a reload after a restart", "err", err)
 		signer = widgets.NewSigner()
 	}
+	updater := update.NewUpdater(update.Options{
+		Current: d.version, StateDir: d.cfg.StateDir, APIBase: d.cfg.GitHubAPI, Token: d.cfg.GitHubToken, Log: d.log,
+	})
+	if d.cfg.Updates.Check {
+		go updater.Run(ctx, d.quietForUpdate)
+	}
 	var bt server.Bluetooth
 	if m, err := bluetooth.Open(d.log); err != nil {
 		d.log.Info("bluetooth unavailable", "err", err)
@@ -123,7 +135,7 @@ func (d *Daemon) Run(ctx context.Context, assets fs.FS) error {
 	}
 	srv := server.New(server.Options{
 		Layout: store, Apps: d.catalog, Widgets: reg, Signer: signer, Wallpapers: walls,
-		Controller: d, Hub: d.hub, Pairing: pairing, Assets: assets, Bluetooth: bt,
+		Controller: d, Hub: d.hub, Pairing: pairing, Assets: assets, Bluetooth: bt, Updates: updater,
 		RequirePairing: cfg.Admin.RequirePairing, Hostnames: cfg.Admin.Hostnames, ScreenView: cfg.Admin.ScreenView,
 		Version: d.version, Log: d.log, OnReady: d.onShellReady,
 	})
@@ -250,14 +262,17 @@ func (d *Daemon) onCEC(ev cec.Event) {
 			d.log.Debug("cec: unmapped key", "key", ev.Key)
 			return
 		}
+		d.tvStandby.Store(false) // a remote press means the TV is on
 		d.router.Handle(actions.Edge{Action: a, Pressed: ev.Pressed, Source: actions.SourceCEC})
 	case cec.EventStandby:
+		d.tvStandby.Store(true)
 		d.router.ReleaseAll()
 		if d.browser != nil && d.browser.Foreground() != "" {
 			_ = d.browser.ShowShell()
 		}
 		d.hub.Broadcast("tv", map[string]any{"standby": true})
 	case cec.EventActiveSource:
+		d.tvStandby.Store(false)
 		d.hub.Broadcast("tv", map[string]any{"active": true})
 	case cec.EventInactiveSource:
 		d.hub.Broadcast("tv", map[string]any{"active": false})
@@ -273,6 +288,7 @@ func (d *Daemon) dispatch(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case t := <-d.triggers:
+			d.lastInput.Store(time.Now().UnixNano())
 			d.execute(t)
 		}
 	}
@@ -503,4 +519,19 @@ func (d *Daemon) Foreground() string {
 		return ""
 	}
 	return d.browser.Foreground()
+}
+
+// quietForUpdate says whether now is a good moment for an automatic update:
+// between 3 and 5 at night, nothing open, and the TV off (or nobody has
+// touched a remote for half an hour, for TVs that don't report standby).
+func (d *Daemon) quietForUpdate() bool {
+	now := time.Now()
+	if h := now.Hour(); h < 3 || h >= 5 {
+		return false
+	}
+	if d.Foreground() != "" {
+		return false
+	}
+	idle := now.Sub(time.Unix(0, d.lastInput.Load())) > 30*time.Minute
+	return d.tvStandby.Load() || idle
 }

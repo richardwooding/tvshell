@@ -7,7 +7,7 @@ case "$1" in
   upgrade | failed-upgrade | 1) exit 0 ;;
 esac
 if [ -d /run/systemd/system ]; then
-  systemctl disable --now tvshell-kiosk.service tvshelld.service 2>/dev/null || true
+  systemctl disable --now tvshell-update.path tvshell-kiosk.service tvshelld.service 2>/dev/null || true
   systemctl enable getty@tty1.service 2>/dev/null || true
 fi
 # Symlinks made by postinstall (the package removes the files it installed).

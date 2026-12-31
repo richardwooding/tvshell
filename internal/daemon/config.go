@@ -44,6 +44,12 @@ type Config struct {
 		// Pi a capture only while someone is looking.
 		ScreenView bool `yaml:"screenView"`
 	} `yaml:"admin"`
+	Updates struct {
+		// Check looks for new tvshell releases on GitHub twice a day and
+		// offers them in the admin. Installing always needs the admin (or
+		// automatic installs, switched on there).
+		Check bool `yaml:"check"`
+	} `yaml:"updates"`
 	// GitHubToken raises GitHub API limits for widget installs (optional).
 	GitHubToken string `yaml:"githubToken"`
 	// GitHubAPI overrides the GitHub API root (GitHub Enterprise, tests).
@@ -67,6 +73,7 @@ func Defaults() Config {
 	c.Input.KeySink = "cdp"
 	c.Admin.RequirePairing = true
 	c.Admin.ScreenView = true
+	c.Updates.Check = true
 	return c
 }
 

@@ -95,6 +95,16 @@ To sign in to Netflix, Disney+ or Prime Video without a keyboard, open the
 admin page on your phone, go to **Remote → Type on the TV**, select the
 text box on the TV with the remote, and type (or paste) on your phone.
 
+## Updates
+
+The admin's **Device** tab shows when a new tvshell release is out, with
+its notes and an **Install update** button. The TV goes blank for a few
+seconds while the home screen restarts. If the new version doesn't bring
+the home screen back within 3 minutes, the previous one is put back by
+itself. Automatic updates (at night, while the TV is off) can be switched
+on there too. To check from the command line instead:
+`sudo apt-get install ./tvshell_<version>_linux_arm64.deb` still works.
+
 ## Develop
 
 You need Go 1.25+, Node 24+ and pnpm.

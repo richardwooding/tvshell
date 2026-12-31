@@ -36,6 +36,10 @@ nfpms:
         dst: /usr/lib/systemd/system/tvshelld.service
       - src: image/files/tvshell-kiosk.service
         dst: /usr/lib/systemd/system/tvshell-kiosk.service
+      - src: image/files/tvshell-update.service
+        dst: /usr/lib/systemd/system/tvshell-update.service
+      - src: image/files/tvshell-update.path
+        dst: /usr/lib/systemd/system/tvshell-update.path
       - src: image/files/kiosk.sh
         dst: /usr/lib/tvshell/kiosk.sh
         file_info: { mode: 0755 }

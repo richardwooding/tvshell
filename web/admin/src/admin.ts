@@ -41,6 +41,27 @@ function ago(iso: string | undefined): string {
   return t.toLocaleDateString();
 }
 
+interface UpdateStatus {
+  current: string;
+  dev: boolean;
+  supported: boolean;
+  auto: boolean;
+  checking: boolean;
+  lastCheck?: string;
+  checkError?: string;
+  latest?: { version: string; notes: string; url: string; published: string; hasAsset: boolean };
+  available: boolean;
+  requested?: string;
+  install?: { state: string; version: string; from?: string; message?: string; at: string };
+}
+
+const installSteps: [string, string][] = [
+  ["requested", "Starting"],
+  ["downloading", "Downloading and checking"],
+  ["installing", "Installing"],
+  ["restarting", "Restarting the home screen"],
+];
+
 interface BtDevice {
   address: string;
   name: string;
@@ -88,6 +109,11 @@ export class TvAdmin extends LitElement {
   /** This browser holds a session it can sign out of (not the TV itself). */
   private signedIn = false;
   private devices?: Device[];
+  private upd?: UpdateStatus;
+  private updPolling = false;
+  private updError = "";
+  /** The version this page was loaded from, to reload after an update. */
+  private loadedVersion = "";
   private bt?: BtStatus;
   private btPolling = false;
   /** Addresses being paired from this browser. */
@@ -268,6 +294,7 @@ export class TvAdmin extends LitElement {
     this.dirty = false;
     this.devices = undefined;
     this.bt = undefined;
+    this.upd = undefined;
     this.info = undefined;
     this.live = false;
     this.error = "";
@@ -353,6 +380,161 @@ export class TvAdmin extends LitElement {
       this.fail(e);
       if (this.paired) this.connectWS(); // if it was dropped for a sign-out that failed
     }
+  }
+
+  // --- Software update (Device tab) ---
+
+  private updInProgress(u = this.upd) {
+    if (!u) return false;
+    if (u.requested) return true;
+    const i = u.install;
+    return !!i && !["done", "failed", "rolled-back"].includes(i.state) && Date.now() - Date.parse(i.at) < 20 * 60_000;
+  }
+
+  private async loadUpdate() {
+    try {
+      this.upd = await api.get<UpdateStatus>("/api/update");
+      this.loadedVersion ||= this.upd.current;
+      this.updError = "";
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return this.fail(e);
+      // While tvshell restarts during an update the request fails; keep quiet then.
+      if (!this.updInProgress()) this.updError = e instanceof Error ? e.message : String(e);
+    }
+    // Updated underneath this page: reload to get the new admin.
+    if (this.upd && this.loadedVersion && this.upd.current !== this.loadedVersion && !this.dirty) {
+      location.reload();
+      return;
+    }
+    this.requestUpdate();
+  }
+
+  /** Follows an install every 2 s while the Device tab is open. */
+  private async pollUpdate() {
+    if (this.updPolling) return;
+    this.updPolling = true;
+    while (this.tab === "device" && this.paired && this.isConnected && this.updInProgress()) {
+      await new Promise((r) => setTimeout(r, 2000));
+      await this.loadUpdate();
+    }
+    this.updPolling = false;
+  }
+
+  private async updCheck() {
+    this.updError = "";
+    if (this.upd) this.upd = { ...this.upd, checking: true };
+    this.requestUpdate();
+    try {
+      this.upd = await api.send<UpdateStatus>("POST", "/api/update/check");
+    } catch (e) {
+      this.updError = e instanceof Error ? e.message : String(e);
+    }
+    this.requestUpdate();
+  }
+
+  private async updInstall() {
+    const v = this.upd?.latest?.version;
+    if (!v) return;
+    const busy = this.state?.foreground
+      ? ` Something is open on the TV (${this.state.foreground}); it will close.`
+      : "";
+    if (!confirm(`Install tvshell ${v}? The TV goes blank for a few seconds while the home screen restarts.${busy}`))
+      return;
+    this.updError = "";
+    try {
+      this.upd = await api.send<UpdateStatus>("POST", "/api/update/install", { version: v });
+      void this.pollUpdate();
+    } catch (e) {
+      this.updError = e instanceof Error ? e.message : String(e);
+    }
+    this.requestUpdate();
+  }
+
+  private async updSetAuto(on: boolean) {
+    try {
+      this.upd = await api.send<UpdateStatus>("PUT", "/api/update/settings", { auto: on });
+    } catch (e) {
+      this.updError = e instanceof Error ? e.message : String(e);
+    }
+    this.requestUpdate();
+  }
+
+  private viewUpdate() {
+    if (!this.upd) {
+      void this.loadUpdate();
+      return html`<section class="update"><h3>Software update</h3><p class="muted">Loading…</p></section>`;
+    }
+    const u = this.upd;
+    if (this.updInProgress()) void this.pollUpdate();
+    const inst = u.install;
+    const recent = inst && Date.now() - Date.parse(inst.at) < 24 * 3600_000;
+    const step = u.requested ? "requested" : inst?.state;
+    const progress = this.updInProgress()
+      ? html`<div class="update-progress">
+          <p><strong>Updating to ${u.requested && u.requested !== "?" ? u.requested : inst?.version}…</strong></p>
+          <ol>
+            ${installSteps.map(([k, label]) => {
+              const idx = installSteps.findIndex(([s]) => s === step);
+              const me = installSteps.findIndex(([s]) => s === k);
+              const cls = me < idx ? "done" : me === idx ? "now" : "";
+              return html`<li class=${cls}>${label}</li>`;
+            })}
+          </ol>
+          <p class="muted small">This page reloads by itself when the update is done.</p>
+        </div>`
+      : nothing;
+    const outcome =
+      !this.updInProgress() && recent && inst
+        ? inst.state === "done"
+          ? html`<p class="ok-text">Updated from ${inst.from} to ${inst.version} ${ago(inst.at)}.</p>`
+          : inst.state === "rolled-back"
+            ? html`<p class="errors">${inst.message}</p>`
+            : inst.state === "failed"
+              ? html`<p class="errors">The update to ${inst.version || "a new version"} failed: ${inst.message}</p>`
+              : nothing
+        : nothing;
+    let body;
+    if (u.dev) {
+      body = html`<p class="muted">
+        This is a development build, so it doesn't update itself.${u.latest
+          ? html` The latest release is ${u.latest.version}.`
+          : nothing}
+      </p>`;
+    } else if (u.available && u.latest) {
+      body = html`<div class="update-card">
+        <p><strong>tvshell ${u.latest.version} is available</strong>
+          <span class="muted small"> · released ${new Date(u.latest.published).toLocaleDateString()}</span></p>
+        ${u.latest.notes ? html`<pre class="notes">${u.latest.notes}</pre>` : nothing}
+        <div class="row">
+          <button ?disabled=${!u.supported || this.updInProgress()} @click=${() => this.updInstall()}>Install update</button>
+          <a class="muted small" href=${u.latest.url} target="_blank" rel="noopener">Release page</a>
+        </div>
+        ${u.supported ? nothing : html`<p class="muted small">Updates can't be installed on this device.</p>`}
+      </div>`;
+    } else if (u.latest) {
+      body = html`<p>You're up to date.</p>`;
+    } else {
+      body = nothing;
+    }
+    return html`<section class="update">
+      <h3>Software update</h3>
+      <p class="muted">
+        Installed: <strong>${u.current}</strong>${u.lastCheck ? html` · checked ${ago(u.lastCheck)}` : nothing}
+        <button class="ghost small-btn" ?disabled=${u.checking} @click=${() => this.updCheck()}>
+          ${u.checking ? "Checking…" : "Check now"}
+        </button>
+      </p>
+      ${u.checkError ? html`<p class="errors">${u.checkError}</p>` : nothing}
+      ${this.updError ? html`<p class="errors">${this.updError}</p>` : nothing} ${progress} ${outcome} ${body}
+      ${u.dev || !u.supported
+        ? nothing
+        : html`<label class="check">
+            <input type="checkbox" .checked=${u.auto} @change=${(e: Event) =>
+              this.updSetAuto((e.target as HTMLInputElement).checked)} />
+            Install updates automatically
+            <span class="muted small">at night, between 3 and 5, while the TV is off</span>
+          </label>`}
+    </section>`;
   }
 
   // --- Bluetooth controllers (Device tab) ---
@@ -1067,7 +1249,7 @@ export class TvAdmin extends LitElement {
         })
         .catch((e) => this.fail(e));
       return html`<p class="muted">Loading…</p>
-        ${this.viewBluetooth()} ${this.viewDevices()}`;
+        ${this.viewUpdate()} ${this.viewBluetooth()} ${this.viewDevices()}`;
     }
     const i = this.info;
     return html`<section>
@@ -1080,7 +1262,7 @@ export class TvAdmin extends LitElement {
       </table>
       <button class="ghost" @click=${() => (this.info = undefined) || this.requestUpdate()}>Refresh</button>
     </section>
-    ${this.viewBluetooth()} ${this.viewDevices()}`;
+    ${this.viewUpdate()} ${this.viewBluetooth()} ${this.viewDevices()}`;
   }
 
   protected render() {

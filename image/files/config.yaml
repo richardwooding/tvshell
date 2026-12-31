@@ -36,3 +36,9 @@ admin:
 
 # Optional, raises GitHub API rate limits for widget installs.
 # githubToken: ""
+
+updates:
+  # Look for new tvshell releases on GitHub twice a day and offer them in
+  # the admin (Device tab). Nothing is installed until you press Install,
+  # or switch on automatic updates there.
+  check: true

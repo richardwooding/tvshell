@@ -487,3 +487,57 @@ header .signout {
   padding-left: 20px;
   line-height: 1.5;
 }
+
+/* Software update (Device tab) */
+.update .small-btn {
+  margin-left: 10px;
+  padding: 2px 10px;
+  font-size: 0.85em;
+}
+.update-card {
+  margin: 10px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+}
+.update-card .row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-top: 10px;
+}
+.update .notes {
+  white-space: pre-wrap;
+  font: inherit;
+  font-size: 0.9em;
+  max-height: 240px;
+  overflow: auto;
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+.update-progress ol {
+  margin: 6px 0;
+  padding-left: 22px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.update-progress li.done {
+  color: var(--fg);
+}
+.update-progress li.done::marker {
+  content: "✓  ";
+}
+.update-progress li.now {
+  color: var(--accent);
+  font-weight: 600;
+}
+.update label.check {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.ok-text {
+  color: var(--ok, #1a7f37);
+}

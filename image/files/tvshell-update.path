@@ -1,0 +1,12 @@
+[Unit]
+Description=tvshell: watch for update requests from the admin
+Documentation=https://github.com/richardwooding/tvshell
+
+[Path]
+# tvshelld (unprivileged) writes this when you press "Install update"; it
+# names only a version. tvshell-update.service then installs it as root.
+PathExists=/var/lib/tvshell/update/request.json
+Unit=tvshell-update.service
+
+[Install]
+WantedBy=multi-user.target

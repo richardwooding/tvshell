@@ -7,6 +7,8 @@ else
   usermod -a -G video,input,render,audio tvshell
 fi
 install -d -o tvshell -g tvshell -m 0755 /var/lib/tvshell
+# Where tvshelld asks for updates (watched by tvshell-update.path).
+install -d -o tvshell -g tvshell -m 0755 /var/lib/tvshell/update
 # Invisible pointer for the kiosk: every cursor name in the tvshell-hidden
 # theme points at one transparent 1x1 image.
 CURSORS=/usr/share/icons/tvshell-hidden/cursors
@@ -26,6 +28,7 @@ modprobe uinput 2>/dev/null || true
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload
   systemctl enable tvshelld.service tvshell-kiosk.service
+  systemctl enable --now tvshell-update.path || true
   systemctl set-default graphical.target
   systemctl disable getty@tty1.service 2>/dev/null || true
   # Upgrade (dpkg: "configure <old version>"; rpm: 2): run the new version

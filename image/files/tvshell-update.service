@@ -1,0 +1,15 @@
+[Unit]
+Description=tvshell: install an update requested from the admin
+Documentation=https://github.com/richardwooding/tvshell
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Downloads the requested release from GitHub, checks it against the
+# release's checksums and installs it; rolls back if the home screen
+# doesn't come back. Runs as root (it installs a package).
+ExecStart=/usr/bin/tvshelld apply-update -config /etc/tvshell/config.yaml
+StateDirectory=tvshell-update
+StateDirectoryMode=0755
+TimeoutStartSec=20min

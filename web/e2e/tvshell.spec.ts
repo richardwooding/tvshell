@@ -65,7 +65,18 @@ test.beforeAll(async () => {
   latestHello = "v1.0.0";
   fake = createServer((req, res) => {
     const url = req.url ?? "";
-    if (url.startsWith("/repos/test/hello/releases/")) {
+    if (url === "/repos/richardwooding/tvshell/releases/latest") {
+      res.setHeader("Content-Type", "application/json");
+      res.end(
+        JSON.stringify({
+          tag_name: "v0.2.99",
+          body: "Fake release notes",
+          html_url: "https://example.com/v0.2.99",
+          published_at: "2026-12-31T10:00:00Z",
+          assets: [{ name: "tvshell_0.2.99_linux_arm64.deb" }, { name: "checksums.txt" }],
+        }),
+      );
+    } else if (url.startsWith("/repos/test/hello/releases/")) {
       res.setHeader("Content-Type", "application/json");
       const tag = url.endsWith("/latest") ? latestHello : url.slice(url.lastIndexOf("/") + 1);
       res.end(
@@ -587,6 +598,22 @@ test("the Device tab lists paired browsers; forgetting this one signs it out", a
   await expect(admin.getByRole("heading", { name: "Pair this browser with your TV" })).toBeVisible();
   await expect(admin.locator(".banner.ok")).toContainText("forgotten");
   expect(await api("GET", "/api/devices")).toEqual([]);
+  await admin.close();
+});
+
+test("the Device tab checks for tvshell updates; a development build doesn't offer them", async () => {
+  const admin = await context.newPage();
+  await admin.goto(`${DAEMON}/admin/`);
+  await admin.getByRole("button", { name: "Device" }).click();
+  const sec = admin.locator("section.update");
+  await expect(sec).toContainText("Installed: dev");
+  await sec.getByRole("button", { name: "Check now" }).click();
+  await expect(sec).toContainText("development build");
+  await expect(sec).toContainText("The latest release is 0.2.99");
+  await expect(sec.getByRole("button", { name: "Install update" })).toHaveCount(0);
+  await expect(sec.getByText("Install updates automatically")).toHaveCount(0);
+  const st = await api("GET", "/api/update");
+  expect(st).toMatchObject({ current: "dev", dev: true, available: false, latest: { version: "0.2.99" } });
   await admin.close();
 });
 

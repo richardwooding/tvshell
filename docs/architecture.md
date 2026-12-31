@@ -121,3 +121,32 @@ most every 10 minutes per browser, to spare the SD card.
 | `wallpapers/` | Uploaded pictures and videos |
 | `sessions.json` | Paired admin browsers |
 | `chromium/` | Browser profile (streaming-service logins) |
+
+## Updates (internal/update)
+
+tvshelld checks GitHub's latest release of richardwooding/tvshell twice a
+day (first 2 minutes after start) and on "Check now" in the admin's Device
+tab, which shows the notes and an **Install update** button. Development
+builds never update. Installing is split by privilege:
+
+1. tvshelld (unprivileged) writes `/var/lib/tvshell/update/request.json`
+   naming only a version. It never downloads or hands over a package.
+2. `tvshell-update.path` starts `tvshell-update.service`, which runs
+   `tvshelld apply-update` as root. It removes the request at once, refuses
+   anything that isn't a newer release version, then downloads that
+   release's `.deb` and `checksums.txt` from GitHub itself, checks the
+   SHA-256, the package name, version and architecture, and the free space.
+3. It also downloads the installed version's package, then runs
+   `apt-get install` on the new one. The package's postinstall restarts
+   tvshelld and the kiosk.
+4. It waits up to 3 minutes for `/api/info` to report the new version with
+   a ready home screen. If that doesn't happen it reinstalls the previous
+   version (`--allow-downgrades`).
+
+Progress and the outcome go to `/var/lib/tvshell-update/status.json`
+(root-owned, world-readable), which the admin polls; the admin reloads
+itself when the version changes. Automatic installs (off by default, a
+setting in the admin, kept in `update/settings.json`) happen only between
+3 and 5 a.m. with nothing open and the TV in standby or no input for 30
+minutes. Release signing is a possible next step; today authenticity rests
+on GitHub over HTTPS and the release's checksums.

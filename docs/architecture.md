@@ -40,7 +40,10 @@ virtual remote (/api) ────┘
   (physical address, vendor ID, CEC version).
 - `internal/input/gamepad` maps the Linux gamepad layout (buttons, hat,
   left stick with hysteresis) to actions and rescans `/dev/input` every 2 s,
-  so hotplugged pads just work. Media keyboards' Home key is picked up here.
+  so hotplugged pads just work. Nintendo pads (USB vendor 057e) have the
+  south and east buttons swapped, so A selects as on a Switch. Media
+  keyboards' Home, volume and mute keys are picked up here; volume and mute
+  from anything but the TV remote go to the TV as CEC key presses.
   Other keyboard keys go straight to Chromium.
 - **Key injection.** By default (`input.keySink: cdp`) keys are dispatched
   with `Input.dispatchKeyEvent` to the tab in front. This needs no

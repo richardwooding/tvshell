@@ -71,9 +71,15 @@ the hostname to `tvshell`, and tunes the boot. Configuration lives in
 | Move | arrows | D-pad / left stick | arrows |
 | Select | OK | A / Cross | Enter |
 | Back | Back / Exit | B / Circle | Esc |
-| Home (from any app) | Home, or hold Back | Guide / PS | Home key, or hold Esc |
-| Next / previous page | ⏭ / ⏮ | RB / LB | PgDn / PgUp |
-| Menu | Menu | Start | Context-menu key |
+| Home (from any app) | Home, or hold Back | Guide / PS / Home | Home key, or hold Esc |
+| Next / previous page | ⏭ / ⏮ | RB / LB (R / L) | PgDn / PgUp |
+| Menu | Menu | Start / + | Context-menu key |
+| Volume, mute | the TV handles them | — | volume and mute keys |
+
+Each controller works the way its own console does: Xbox A, PlayStation ✕
+and Nintendo A select. Tested with a PlayStation 5 DualSense and a Switch Pro
+Controller over USB. Keyboard volume and mute keys change the TV's volume
+over HDMI-CEC.
 
 Holding a direction repeats it. The remote also works inside the streaming
 apps. Many TVs keep their remote's Home, Menu and colour buttons for

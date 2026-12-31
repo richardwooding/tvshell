@@ -60,6 +60,28 @@ var DefaultButtons = map[uint16]actions.Action{
 	btnDpadRight: actions.Right,
 }
 
+// vendorNintendo is the USB vendor ID of Nintendo controllers.
+const vendorNintendo = 0x057e
+
+// ButtonsFor returns the button mapping for a controller by USB vendor ID.
+//
+// Linux names face buttons by position (south is the bottom one), and the
+// default mapping selects with the bottom button: Cross on PlayStation, A on
+// Xbox. Nintendo puts A on the right and B at the bottom, and on a Switch A
+// selects and B goes back, so Nintendo controllers get those two swapped:
+// each controller works the way its own console does.
+func ButtonsFor(vendor uint16) map[uint16]actions.Action {
+	if vendor != vendorNintendo {
+		return DefaultButtons
+	}
+	m := make(map[uint16]actions.Action, len(DefaultButtons))
+	for k, v := range DefaultButtons {
+		m[k] = v
+	}
+	m[btnEast], m[btnSouth] = DefaultButtons[btnSouth], DefaultButtons[btnEast]
+	return m
+}
+
 // Translator converts one gamepad's events into edges.
 type Translator struct {
 	buttons map[uint16]actions.Action

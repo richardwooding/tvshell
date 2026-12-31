@@ -133,7 +133,11 @@ func (s *Scanner) read(ctx context.Context, dev *evdev.InputDevice, p evdev.Inpu
 				}
 			}
 		}
-		tr = NewTranslator(nil, axes)
+		var vendor uint16
+		if id, err := dev.InputID(); err == nil {
+			vendor = id.Vendor
+		}
+		tr = NewTranslator(ButtonsFor(vendor), axes)
 	} else {
 		tr = NewTranslator(mediaKeys, nil)
 	}

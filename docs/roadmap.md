@@ -4,7 +4,7 @@
 | --- | --- |
 | M0 hardware checks (boot, Widevine, YouTube TV, CEC) | **To do on a Pi.** See hardware-spike.md |
 | M1 daemon, embedded shell, keyboard navigation, app tabs over DevTools, Home | Done, end-to-end tested |
-| M2 pure-Go CEC, gamepads (evdev), uinput, repeat/long-press, TV power events | Code and unit tests done; needs hardware verification |
+| M2 pure-Go CEC, gamepads (evdev), uinput, repeat/long-press, TV power events | Done. Verified on a Pi 4 with a Skyworth TV, a DualSense and a Switch Pro Controller |
 | M3 wallpapers (colour, image, slideshow, video, shader), theming | Done |
 | M4 layout model and API, admin editor with drag-and-drop, PIN pairing, live update | Done. mDNS comes from avahi on Raspberry Pi OS |
 | M5 widget SDK, sandboxed host, GitHub-release installer, template | Done. The SDK isn't on npm yet |

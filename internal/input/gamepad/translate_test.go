@@ -89,3 +89,25 @@ func TestIsGamepad(t *testing.T) {
 		t.Fatal("keyboard is not a gamepad")
 	}
 }
+
+func TestNintendoSwapsAAndB(t *testing.T) {
+	// Switch controllers: A (east, right) selects and B (south, bottom) goes back.
+	n := ButtonsFor(vendorNintendo)
+	if n[btnEast] != actions.OK || n[btnSouth] != actions.Back {
+		t.Fatalf("nintendo: east=%v south=%v", n[btnEast], n[btnSouth])
+	}
+	if n[btnMode] != actions.Home || n[btnDpadUp] != actions.Up {
+		t.Fatal("nintendo mapping lost other buttons")
+	}
+	// Everyone else (PlayStation 0x054c, Xbox 0x045e): bottom button selects.
+	for _, v := range []uint16{0x054c, 0x045e, 0} {
+		m := ButtonsFor(v)
+		if m[btnSouth] != actions.OK || m[btnEast] != actions.Back {
+			t.Fatalf("vendor %#x: south=%v east=%v", v, m[btnSouth], m[btnEast])
+		}
+	}
+	// The shared default is never modified.
+	if DefaultButtons[btnSouth] != actions.OK {
+		t.Fatal("DefaultButtons was changed")
+	}
+}

@@ -10,6 +10,11 @@ on:
         type: string
         required: true
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to add the image to (empty: test the current code)"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -63,7 +68,9 @@ jobs:
           echo "VERSION=$v" >>"$GITHUB_ENV"
 
       - name: Build the image
-        run: sudo sh image/build-image.sh deb/*_linux_arm64.deb "$VERSION" out
+        run: |
+          sudo sh image/build-image.sh deb/*_linux_arm64.deb "$VERSION" out
+          sudo chown -R "$(id -u):$(id -g)" out
 
       - name: Add to the release
         if: inputs.tag != ''

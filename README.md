@@ -147,6 +147,10 @@ name, such as `richardwooding/tvshell-widget-art`:
 | [Slow art](https://github.com/richardwooding/tvshell-widget-art) | A public-domain artwork from the Cleveland Museum of Art, changing every few minutes |
 | [On this day](https://github.com/richardwooding/tvshell-widget-onthisday) | Today's date in history from Wikipedia, with a picture |
 | [Wi-Fi QR code](https://github.com/richardwooding/tvshell-widget-wifi) | A code guests scan to join your Wi-Fi |
+| [Air quality and UV](https://github.com/richardwooding/tvshell-widget-airquality) | The air quality index and UV index, with today's UV by the hour |
+| [Word, quote or fact of the day](https://github.com/richardwooding/tvshell-widget-daily) | A new word, quote and fact each day, from built-in lists |
+| [Aquarium](https://github.com/richardwooding/tvshell-widget-aquarium) | An animated fish tank |
+| [Fireplace](https://github.com/richardwooding/tvshell-widget-fireplace) | An animated fire, in a brick or stone fireplace |
 
 To make your own, start from the
 [tvshell-widget-template](https://github.com/richardwooding/tvshell-widget-template)

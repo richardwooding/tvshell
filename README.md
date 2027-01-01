@@ -3,14 +3,15 @@
 A fast-booting TV home screen for single-board computers, starting with the
 Raspberry Pi 4.
 
-![The tvshell home screen on a TV: a clock, the weather and a row of streaming apps](docs/images/home.png)
+![The tvshell home screen: a clock, the weather and a row of streaming apps](docs/images/home.png)
 
 - **Remote first.** Your TV's own remote drives everything over HDMI-CEC
   (a pure-Go driver for the Linux CEC framework, with no libcec:
-  [richardwooding/cec](https://github.com/richardwooding/cec)). Gamepads
-  (Xbox, PlayStation, 8BitDo) and keyboards work too.
-- **Streaming apps.** YouTube (the TV interface), Netflix, Disney+ and Prime
-  Video run in Chromium with Widevine. Remote keys are translated for each app.
+  [richardwooding/cec](https://github.com/richardwooding/cec)). Game
+  controllers (USB or Bluetooth) and keyboards work too.
+- **Streaming apps.** YouTube (the TV interface), Netflix, Prime Video and
+  Disney+ run in Chromium with Widevine. Remote keys are translated for each
+  app.
 - **Widgets.** Widgets live in their own GitHub repos and install from a
   release. Each one runs in a sandboxed iframe and can only reach the hosts it
   declares.
@@ -33,10 +34,11 @@ See [docs/architecture.md](docs/architecture.md) for how the pieces fit together
 
 ## Screenshots
 
-A second home-screen page with widgets, each from its own repo: tech news
-headlines, a forecast, a countdown, world clocks and a photo of the day.
+A second home-screen page with widgets, each from its own repo: a
+forecast, world clocks, tech news headlines, a photo of the day and a
+countdown.
 
-![A home-screen page of widgets: news headlines, a weather forecast, a New Year countdown, world clocks and a photo](docs/images/widgets.png)
+![A home-screen page of widgets: a weather forecast, world clocks, news headlines, a photo and a countdown](docs/images/widgets.png)
 
 The admin page, from a phone or laptop on the same network. Arrange widgets
 on a grid that matches the TV:
@@ -77,8 +79,7 @@ the hostname to `tvshell`, and tunes the boot. Configuration lives in
 | Volume, mute | the TV handles them | — | volume and mute keys |
 
 Each controller works the way its own console does: Xbox A, PlayStation ✕
-and Nintendo A select. Tested with a PlayStation 5 DualSense and a Switch Pro
-Controller over USB.
+and Nintendo A select.
 
 To use a controller without a cable, pair it over Bluetooth from the admin:
 **Device → Bluetooth controllers → Pair a controller**. A paired DualSense
@@ -129,10 +130,30 @@ meant to become its own repo. The manifest, sandbox and SDK are described in
 
 ## Status
 
-This is an early project. The CEC, uinput and evdev code is unit tested with
-recorded frames and fakes, but has not yet been tried on real hardware;
-[docs/hardware-spike.md](docs/hardware-spike.md) is the checklist for that.
-Background music is planned (see [docs/roadmap.md](docs/roadmap.md)).
+An early project, in daily use on one setup: a Raspberry Pi 4 booting from
+an SD card, on a Skyworth TV with a 1366×768 panel.
+
+**Tested on that hardware:**
+
+| Area | What works |
+| --- | --- |
+| TV remote (HDMI-CEC) | Arrows, OK and Back (hold Back for Home) in the shell and in the apps; the TV wakes and switches input when tvshell starts, and tvshell notices standby |
+| Streaming | YouTube, Netflix and Prime Video sign in and play, with sound over HDMI |
+| Controllers | PlayStation 5 DualSense and Nintendo Switch Pro Controller, over USB and over Bluetooth (the Switch controller needs **Pair again** to reconnect) |
+| Keyboard | Logitech MX Keys, including the volume and mute keys |
+| Phone or laptop | Pairing with a PIN, editing the layout, the Remote tab and typing on the TV |
+| Updates | Installing a release from the admin, and rolling back by itself when a new version doesn't start |
+| Power and boot | Recovers from a power cut; the home screen is up about 25 s after the kernel starts |
+
+**Not tested yet:** Disney+ (Disney's sign-in codes were rate-limited),
+Xbox and 8BitDo controllers, other TV makes (which buttons a TV forwards
+over HDMI-CEC varies by maker), and the Raspberry Pi 5.
+
+**Automated tests** run on every push: Go unit tests (the CEC, input and
+update code against recorded frames and fakes), web unit tests, and
+end-to-end tests that drive a real tvshelld and Chromium with Playwright.
+
+Background music is planned; see [docs/roadmap.md](docs/roadmap.md).
 
 ## License
 

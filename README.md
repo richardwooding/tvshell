@@ -93,6 +93,12 @@ Holding a direction repeats it. The remote also works inside the streaming
 apps. Many TVs keep their remote's Home, Menu and colour buttons for
 themselves and never send them over HDMI-CEC; holding Back always works. Home and Power are handled by tvshell itself and never reach the apps.
 
+If the remote does nothing, check that the TV's HDMI-CEC setting is on
+(Samsung calls it Anynet+, LG SimpLink, Sony Bravia Sync). On a Samsung,
+also remove the Pi from the TV's **Universal Remote** setup if it's there:
+the TV then controls it by infrared instead of HDMI-CEC. Either of the
+Pi's HDMI ports works.
+
 To sign in to Netflix, Disney+ or Prime Video without a keyboard, open the
 admin page on your phone, go to **Remote → Type on the TV**, select the
 text box on the TV with the remote, and type (or paste) on your phone.
@@ -135,7 +141,8 @@ The manifest, sandbox and SDK are described in
 ## Status
 
 An early project, in daily use on one setup: a Raspberry Pi 4 booting from
-an SD card, on a Skyworth TV with a 1366×768 panel.
+an SD card, on a Skyworth TV with a 1366×768 panel, and on a Samsung 4K TV
+(the remote, and the 1080p screen mode).
 
 **Tested on that hardware:**
 
@@ -150,7 +157,7 @@ an SD card, on a Skyworth TV with a 1366×768 panel.
 | Power and boot | Recovers from a power cut; the home screen is up about 25 s after the kernel starts |
 
 **Not tested yet:** Disney+ (Disney's sign-in codes were rate-limited),
-Xbox and 8BitDo controllers, other TV makes (which buttons a TV forwards
+Xbox and 8BitDo controllers, TV makes other than Skyworth and Samsung (which buttons a TV forwards
 over HDMI-CEC varies by maker), and the Raspberry Pi 5.
 
 **Automated tests** run on every push: Go unit tests (the CEC, input and

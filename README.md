@@ -124,8 +124,11 @@ For UI work with hot reload, keep `bin/tvshelld --dev` running and run
 
 ## Widgets
 
-Start from [examples/widget-template](examples/widget-template), which is
-meant to become its own repo. The manifest, sandbox and SDK are described in
+Start from the
+[tvshell-widget-template](https://github.com/richardwooding/tvshell-widget-template)
+repo: on GitHub, **Use this template** gives you a widget repo with a build
+and a release workflow. The widgets shown above were all made from it.
+The manifest, sandbox and SDK are described in
 [docs/widgets.md](docs/widgets.md).
 
 ## Status

@@ -17,8 +17,8 @@ tvshell downloads both, checks the hash, and validates the manifest. It
 rejects archives with paths that escape the bundle, links, more than 2000
 files, or more than 64 MiB unpacked. Install with `owner/repo` (latest
 release) or `owner/repo@v1.2.0` on the **Widgets** tab of the admin page.
-[examples/widget-template](../examples/widget-template) includes a release
-workflow that builds and uploads both assets when you push a tag.
+The [tvshell-widget-template](https://github.com/richardwooding/tvshell-widget-template)
+repo includes a release workflow that builds and uploads both assets when you push a tag.
 
 ## Manifest: `tvshell-widget.json`
 

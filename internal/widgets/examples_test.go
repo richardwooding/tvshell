@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The example and template manifests in the repo must stay valid.
+// The example manifests in the repo must stay valid.
 func TestExampleManifestsAreValid(t *testing.T) {
 	paths, _ := filepath.Glob("../../examples/*/" + ManifestFile)
 	if len(paths) == 0 {

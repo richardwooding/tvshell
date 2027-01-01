@@ -22,6 +22,8 @@ export class TvLayoutEditor extends LitElement {
   layout!: Layout;
   placeables: Placeable[] = [];
   private pageIdx = 0;
+  /** The page tab being dragged, to reorder pages. */
+  private dragPage = -1;
   private selected = "";
   private drag?: Drag;
   private preview?: Box;
@@ -59,6 +61,16 @@ export class TvLayoutEditor extends LitElement {
       this.page.name = name;
       this.changed();
     }
+  }
+
+  /** Moves a page to another place in the order; the TV shows pages in this order. */
+  private movePage(from: number, to: number) {
+    const pages = this.layout.pages;
+    if (from === to || from < 0 || to < 0 || from >= pages.length || to >= pages.length) return;
+    const [p] = pages.splice(from, 1);
+    pages.splice(to, 0, p);
+    this.pageIdx = to;
+    this.changed();
   }
 
   private deletePage() {
@@ -266,6 +278,22 @@ export class TvLayoutEditor extends LitElement {
           (p, i) =>
             html`<button
               class=${i === this.pageIdx ? "tab on" : "tab"}
+              draggable="true"
+              title="Drag to move this page"
+              @dragstart=${(e: DragEvent) => {
+                this.dragPage = i;
+                e.dataTransfer?.setData("text/plain", p.name);
+                if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+              }}
+              @dragover=${(e: DragEvent) => {
+                if (this.dragPage >= 0) e.preventDefault();
+              }}
+              @drop=${(e: DragEvent) => {
+                e.preventDefault();
+                this.movePage(this.dragPage, i);
+                this.dragPage = -1;
+              }}
+              @dragend=${() => (this.dragPage = -1)}
               @click=${() => {
                 this.pageIdx = i;
                 this.selected = "";
@@ -277,6 +305,22 @@ export class TvLayoutEditor extends LitElement {
         )}
         <button class="ghost" @click=${this.addPage}>+ Page</button>
         <span class="spacer"></span>
+        <button
+          class="ghost"
+          title="Move this page earlier"
+          ?disabled=${this.pageIdx === 0}
+          @click=${() => this.movePage(this.pageIdx, this.pageIdx - 1)}
+        >
+          ◀ Move
+        </button>
+        <button
+          class="ghost"
+          title="Move this page later"
+          ?disabled=${this.pageIdx >= this.layout.pages.length - 1}
+          @click=${() => this.movePage(this.pageIdx, this.pageIdx + 1)}
+        >
+          Move ▶
+        </button>
         <button class="ghost" @click=${this.renamePage}>Rename</button>
         <button class="ghost" ?disabled=${this.layout.pages.length <= 1} @click=${this.deletePage}>Delete page</button>
       </div>

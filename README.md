@@ -18,9 +18,10 @@ Raspberry Pi 4.
 - **Wallpapers.** Colour, picture, slideshow, H.264 video loop, or a live
   GLSL shader. Live wallpapers pause while an app is showing.
 - **Edit from your phone or laptop.** Open `http://tvshell.local/admin/`,
-  pair with a PIN shown on the TV, then drag widgets around. The TV updates
-  as soon as you save. Pages can turn by themselves when nobody is using
-  the TV, like a photo frame.
+  pair with a PIN shown on the TV, then drag widgets around. Reorder pages
+  with the Move buttons or by dragging their tabs. The TV updates as soon
+  as you save. Pages can turn by themselves when nobody is using the TV,
+  like a photo frame.
 
 ```
 TV remote ──CEC──┐

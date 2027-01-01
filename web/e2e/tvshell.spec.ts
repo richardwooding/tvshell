@@ -693,3 +693,35 @@ test("pages turn by themselves after a while without a keypress, and a key stops
   await api("PUT", "/api/layout", { ...before, revision: cur.revision });
   await expect.poll(page).toBe(0);
 });
+
+test("pages can be reordered in the admin with the move buttons and by dragging a tab", async () => {
+  const before = await api("GET", "/api/layout");
+  const three = structuredClone(before);
+  const first = three.pages[0].name;
+  three.pages.push({ id: "second", name: "Second", widgets: [] }, { id: "third", name: "Third", widgets: [] });
+  await api("PUT", "/api/layout", three);
+  const admin = await context.newPage();
+  await admin.goto(`${DAEMON}/admin/`);
+  const tabs = admin.locator(".pages button.tab");
+  await expect(tabs).toHaveText([first, "Second", "Third"]);
+
+  // Move buttons act on the open page; the first page can't move earlier.
+  await expect(admin.getByRole("button", { name: "◀ Move" })).toBeDisabled();
+  await tabs.filter({ hasText: "Third" }).click();
+  await expect(admin.getByRole("button", { name: "Move ▶" })).toBeDisabled();
+  await admin.getByRole("button", { name: "◀ Move" }).click();
+  await expect(tabs).toHaveText([first, "Third", "Second"]);
+  await expect(tabs.filter({ hasText: "Third" })).toHaveClass(/on/); // still open
+
+  // Drag "Second" onto the first tab.
+  await tabs.filter({ hasText: "Second" }).dragTo(tabs.first());
+  await expect(tabs).toHaveText(["Second", first, "Third"]);
+
+  await admin.getByRole("button", { name: "Save to TV" }).click();
+  await expect(admin.locator(".banner.ok")).toContainText("Saved");
+  const l = await api("GET", "/api/layout");
+  expect(l.pages.map((p: { name: string }) => p.name)).toEqual(["Second", first, "Third"]);
+  await admin.close();
+  const cur = await api("GET", "/api/layout");
+  await api("PUT", "/api/layout", { ...before, revision: cur.revision });
+});

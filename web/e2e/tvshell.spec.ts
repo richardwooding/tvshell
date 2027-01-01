@@ -725,3 +725,51 @@ test("pages can be reordered in the admin with the move buttons and by dragging 
   const cur = await api("GET", "/api/layout");
   await api("PUT", "/api/layout", { ...before, revision: cur.revision });
 });
+
+test("a page's widgets stay loaded when the page is turned, and are told they're hidden", async () => {
+  const before = await api("GET", "/api/layout");
+  await api("POST", "/api/widgets", { ref: "test/hello@v1.0.0" });
+  const two = structuredClone(before);
+  two.pages[0].widgets = two.pages[0].widgets.filter((w: { id: string }) => w.id !== "hello");
+  two.pages[0].widgets.push({ id: "hello", widget: "io.github.richardwooding.hello", x: 10, y: 1, w: 6, h: 3 });
+  const apps = two.pages[0].widgets.find((w: { widget: string }) => w.widget === "builtin:apps");
+  two.pages.push({ id: "second", name: "Second", widgets: [{ ...apps, id: "apps2" }] });
+  await api("PUT", "/api/layout", two);
+
+  await expect(shell.locator("nav.dots span")).toHaveCount(2); // the TV has the two pages
+  const hello = shell.frameLocator("tv-widget-frame iframe");
+  await expect(hello.locator(".greeting")).toBeVisible();
+  const frame = () => shell.frames().find((f) => f.url().includes("widget-host/io.github.richardwooding.hello"))!;
+  // A mark inside the widget, gone if its iframe is reloaded; and a log of
+  // the visibility messages it gets.
+  await frame().evaluate(() => {
+    const w = window as unknown as { mark: number; vis: boolean[] };
+    w.mark = 42;
+    w.vis = [];
+    addEventListener("message", (e) => {
+      if (e.data?.type === "visibility") w.vis.push(e.data.visible);
+    });
+  });
+
+  await shell.keyboard.press("PageDown");
+  await expect(shell.locator(".grid.on")).toHaveAttribute("data-page", "second");
+  // Focus is on the showing page, never on the hidden widget.
+  await expect(shell.locator(".grid.on .focused")).toHaveCount(1);
+  await expect(shell.locator("tv-widget-frame.focused")).toHaveCount(0);
+  await expect(shell.locator("tv-widget-frame")).toHaveCount(1); // kept, not removed
+  await expect(shell.locator("tv-widget-frame")).not.toBeVisible();
+  for (let i = 0; i < 3; i++) await shell.keyboard.press("ArrowDown");
+  await expect(shell.locator(".grid.on .focused")).toHaveCount(1);
+
+  await shell.keyboard.press("PageUp");
+  await expect(shell.locator(".grid.on")).not.toHaveAttribute("data-page", "second");
+  await expect(hello.locator(".greeting")).toBeVisible();
+  const seen = await frame().evaluate(() => {
+    const w = window as unknown as { mark: number; vis: boolean[] };
+    return { mark: w.mark, vis: w.vis };
+  });
+  expect(seen).toEqual({ mark: 42, vis: [false, true] });
+
+  const cur = await api("GET", "/api/layout");
+  await api("PUT", "/api/layout", { ...before, revision: cur.revision });
+});

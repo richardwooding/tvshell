@@ -81,6 +81,13 @@ once no key has arrived for `idleSeconds`, wrapping round. It only does so
 on the home screen itself (not over an app, the menu, the pairing PIN or an
 entered widget), and any key stops it on the page that's showing.
 
+A page's widgets load the first time it's shown and then stay loaded: the
+shell keeps one grid per visited page and hides the others (CSS
+`visibility`, so they keep their size), and focus only moves on the
+showing page. Turning back is instant, with no iframe reload. Widgets on a
+hidden page get a `visibility` message with `visible: false`, and `true`
+when their page comes back.
+
 Widgets render as `<tv-widget-frame>` sandboxed iframes. Interactive widgets
 can be "entered" with OK. Keys are then forwarded to them over postMessage
 until Back, and the iframe itself never takes DOM focus.

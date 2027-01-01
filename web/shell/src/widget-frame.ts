@@ -119,6 +119,14 @@ export class TvWidgetFrame extends HTMLElement {
   setVisible(visible: boolean) {
     this.send({ tvshell: 1, type: "visibility", visible });
   }
+  private shown = true;
+  /** Whether this frame's page is the one showing. Tells the widget only on a
+   *  change, so it can stop timers while its page is turned away. */
+  setShown(shown: boolean) {
+    if (shown === this.shown) return;
+    this.shown = shown;
+    this.setVisible(shown);
+  }
 }
 
 customElements.define("tv-widget-frame", TvWidgetFrame);

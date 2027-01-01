@@ -102,7 +102,7 @@ export default defineWidget({
 | `settings`, `onSettings(cb)` | Instance settings; called again when they're edited and saved. |
 | `size`, `onSize(cb)` | Grid span and pixel size. |
 | `theme` | `{ accent }`; also exposed as the CSS variable `--tv-accent`. |
-| `onVisibility(cb)` | The page was shown or hidden. Stop timers while hidden. |
+| `onVisibility(cb)` | The page was shown or hidden (turned away from and back to; the widget stays loaded). Stop timers while hidden. |
 | `onFocus(cb)` | The tile gained or lost the focus ring. |
 | `onEnter(cb)`, `onExit(cb)`, `onKey(cb)`, `exit()` | Interactive widgets: keys arrive as DOM key names (`ArrowUp`, `Enter`, `MediaPlayPause`…). Return `false` from the `onKey` callback for a key you don't use (Left and Right in a vertical list, anything while there's nothing to move through): the shell leaves the widget and moves as usual, so the remote never seems dead. Call `exit()` to give control back yourself. |
 | `fetch(url)` | GET through the TV's proxy, allowed only for `permissions.hosts`. |

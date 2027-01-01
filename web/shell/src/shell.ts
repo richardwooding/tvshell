@@ -26,6 +26,9 @@ interface DeviceInfo {
 export class TvShell extends LitElement {
   private state?: State;
   private page = 0;
+  /** Pages shown at least once. Their widgets stay loaded, hidden, when the
+   *  page is turned, so coming back is instant (no iframe reload). */
+  private visited = new Set<string>();
   private focused = "";
   private entered?: TvWidgetFrame;
   private pin?: { pin: string; until: number };
@@ -155,14 +158,14 @@ export class TvShell extends LitElement {
   // --- input -------------------------------------------------------------
 
   private focusables(): Candidate<string>[] {
-    return [...this.querySelectorAll<HTMLElement>(".grid [data-focus-id]")].map((el) => ({
+    return [...this.querySelectorAll<HTMLElement>(".grid.on [data-focus-id]")].map((el) => ({
       item: el.dataset.focusId!,
       rect: layoutRect(el),
     }));
   }
 
   private el(id: string): HTMLElement | null {
-    return this.querySelector(`[data-focus-id="${CSS.escape(id)}"]`);
+    return this.querySelector(`.grid.on [data-focus-id="${CSS.escape(id)}"]`);
   }
 
   private onKey = (e: KeyboardEvent) => {
@@ -339,20 +342,28 @@ export class TvShell extends LitElement {
     }
     const l = this.state.layout;
     const page = l.pages[this.page];
-    const budget = { n: 0 };
+    this.visited.add(page.id);
+    const ids = new Set(l.pages.map((p) => p.id));
+    for (const id of this.visited) if (!ids.has(id)) this.visited.delete(id);
+    const style = `grid-template-columns:repeat(${l.grid.columns},1fr);grid-template-rows:repeat(${l.grid.rows},1fr);--accent:${
+      l.theme.accent ?? "#4f8cff"
+    }`;
     return html`
       <tv-wallpaper></tv-wallpaper>
-      <main
-        class="grid"
-        style="grid-template-columns:repeat(${l.grid.columns},1fr);grid-template-rows:repeat(${l.grid.rows},1fr);--accent:${l
-          .theme.accent ?? "#4f8cff"}"
-      >
-        ${repeat(
-          page.widgets,
-          (w) => w.id,
-          (w) => this.cell(w, budget),
-        )}
-      </main>
+      ${repeat(
+        l.pages.filter((p) => this.visited.has(p.id)),
+        (p) => p.id,
+        (p) => {
+          const budget = { n: 0 };
+          return html`<main class=${p.id === page.id ? "grid on" : "grid"} data-page=${p.id} style=${style}>
+            ${repeat(
+              p.widgets,
+              (w) => w.id,
+              (w) => this.cell(w, budget),
+            )}
+          </main>`;
+        },
+      )}
       ${l.pages.length > 1
         ? html`<nav class="dots">
             ${l.pages.map((p, i) => html`<span class=${i === this.page ? "on" : ""} title=${p.name}></span>`)}
@@ -392,7 +403,10 @@ export class TvShell extends LitElement {
     for (const clock of this.querySelectorAll<TvClock>("tv-clock")) clock.requestUpdate();
 
     for (const f of this.querySelectorAll<TvWidgetFrame>("tv-widget-frame")) {
-      const inst = page.widgets.find((w) => w.id === f.dataset.instance);
+      const grid = f.closest<HTMLElement>(".grid");
+      const own = l.pages.find((p) => p.id === grid?.dataset.page);
+      const inst = own?.widgets.find((w) => w.id === f.dataset.instance);
+      f.setShown(!!grid?.classList.contains("on"));
       const info = inst && this.widgetInfo(inst.widget);
       if (inst && info) {
         f.configure(info, inst, l.theme.accent ?? "#4f8cff");
@@ -414,8 +428,9 @@ export class TvShell extends LitElement {
       }
       this.enterFrom = "left";
     }
-    for (const el of this.querySelectorAll<HTMLElement>("[data-focus-id]")) {
-      const on = el.dataset.focusId === this.focused;
+    for (const el of this.querySelectorAll<HTMLElement>(".grid [data-focus-id]")) {
+      // Only the showing page can hold focus; hidden pages drop theirs.
+      const on = el.dataset.focusId === this.focused && !!el.closest(".grid.on");
       if (el.classList.contains("focused") !== on) {
         el.classList.toggle("focused", on);
         if (el.tagName === "TV-WIDGET-FRAME") (el as TvWidgetFrame).setFocused(on);

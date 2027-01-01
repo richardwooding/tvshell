@@ -70,6 +70,12 @@ body {
   gap: var(--gap);
   z-index: 1;
 }
+/* Pages already shown stay loaded but hidden; visibility (not display:none)
+   keeps their size, so widgets that measure themselves stay right. */
+.grid:not(.on) {
+  visibility: hidden;
+  pointer-events: none;
+}
 .cell {
   position: relative;
   min-width: 0;

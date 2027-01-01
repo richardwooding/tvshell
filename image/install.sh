@@ -64,25 +64,13 @@ for opt in quiet loglevel=3 logo.nologo vt.global_cursor_default=0 consoleblank=
   grep -qw "$opt" "$CMDLINE" || sed -i "1 s/\$/ $opt/" "$CMDLINE"
 done
 
-# Screen mode. A video= setting already in cmdline.txt is always kept.
-# TVSHELL_VIDEO=1360x768M@60 (or 1280x720@60, 1920x1080@60...) forces one.
-# Otherwise: many cheap TVs have 1366x768 panels, and the Pi 4 draws that
-# width skewed, so use 1360x768 instead (set the TV's picture size to
-# "Unscaled"/"Just Scan" for a sharp, uncropped picture).
-if ! grep -q "video=HDMI" "$CMDLINE"; then
-  for c in /sys/class/drm/card*-HDMI-A-*; do
-    [ "$(cat "$c/status" 2>/dev/null)" = connected ] || continue
-    name="${c##*/card[0-9]-}"
-    mode="${TVSHELL_VIDEO:-}"
-    if [ -z "$mode" ] && [ "$(head -n1 "$c/modes")" = 1366x768 ]; then
-      mode=1360x768M@60
-    fi
-    if [ -n "$mode" ]; then
-      echo "    $name: video mode $mode"
-      sed -i "1 s/\$/ video=$name:$mode/" "$CMDLINE"
-    fi
-    break
-  done
+# Screen mode: chosen at every start by kiosk.sh from the connected TV
+# (1360x768 on 1366x768 TVs, 1080p on 4K TVs, otherwise the TV's own), so
+# the Pi can move between TVs. TVSHELL_VIDEO=1280x720@60 (or similar) fixes
+# one mode instead. A video= setting already in cmdline.txt is kept.
+if [ -n "${TVSHELL_VIDEO:-}" ] && ! grep -q "video=HDMI" "$CMDLINE"; then
+  echo "    video mode: $TVSHELL_VIDEO (fixed)"
+  sed -i "1 s/\$/ video=HDMI-A-1:$TVSHELL_VIDEO/" "$CMDLINE"
 fi
 
 # Sound: send it to the HDMI port the TV is on (also done at every boot by

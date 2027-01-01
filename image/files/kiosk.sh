@@ -14,43 +14,53 @@ while [ $i -lt 50 ] && ! wget -q -O /dev/null http://localhost/api/info 2>/dev/n
   i=$((i + 1))
 done
 
-# Screen mode. cage picks the TV's preferred mode, ignoring video= on the
-# kernel command line, so apply that setting here too (e.g. 1360x768 on
-# 1366x768 TVs, which the Pi 4 draws skewed).
-# video=HDMI-A-1:1360x768M@60 -> output HDMI-A-1, 1360x768, 60 Hz.
-VIDEO="$(tr ' ' '\n' </proc/cmdline | sed -n 's/^video=\(HDMI-[^:]*\):\([0-9]*x[0-9]*\)[A-Za-z]*\(@[0-9.]*\)\{0,1\}.*/\1 \2\3/p' | head -n1)"
-# No video= (a fresh SD card image, or another TV): many cheap TVs prefer
-# 1366x768, which the Pi 4 draws skewed, so use 1360x768 on those.
-if [ -z "$VIDEO" ]; then
+# Screen mode. cage picks the TV's preferred mode, which is wrong for some
+# TVs, so choose it here and keep it:
+#   - video=HDMI-A-1:1360x768M@60 on the kernel command line always wins
+#     (cage ignores it, so apply it ourselves);
+#   - otherwise, worked out from the connected TV each time: 1360x768 on TVs
+#     that prefer 1366x768 (the Pi 4 draws that width skewed), and 1920x1080
+#     on 4K TVs (Chromium on a Pi 4 is sluggish at 3840x2160). Other TVs keep
+#     their preferred mode.
+CMDLINE_VIDEO="$(tr ' ' '\n' </proc/cmdline | sed -n 's/^video=\(HDMI-[^:]*\):\([0-9]*x[0-9]*\)[A-Za-z]*\(@[0-9.]*\)\{0,1\}.*/\1 \2\3/p' | head -n1)"
+want_mode() {
+  if [ -n "$CMDLINE_VIDEO" ]; then
+    echo "$CMDLINE_VIDEO"
+    return
+  fi
   for c in /sys/class/drm/card*-HDMI-A-*; do
     [ "$(cat "$c/status" 2>/dev/null)" = connected ] || continue
-    if [ "$(head -n1 "$c/modes" 2>/dev/null)" = 1366x768 ]; then
-      VIDEO="${c##*/card[0-9]-} 1360x768@60"
-    fi
-    break
+    out="${c##*/card[0-9]-}"
+    pref="$(head -n1 "$c/modes" 2>/dev/null)"
+    w="${pref%x*}"
+    case "$pref" in
+      1366x768) echo "$out 1360x768@60" ;;
+      *x*) if [ "$w" -gt 1920 ] 2>/dev/null && grep -qx 1920x1080 "$c/modes"; then echo "$out 1920x1080"; fi ;;
+    esac
+    return
   done
-fi
-if [ -n "$VIDEO" ] && command -v wlr-randr >/dev/null; then
-  set -- $VIDEO
-  out="$1"; mode="$2"
-  case "$mode" in *@*) ;; *) mode="$mode@60" ;; esac
-  apply_mode() {
-    wlr-randr --output "$out" --mode "$mode" 2>/dev/null ||
-      wlr-randr --output "$out" --custom-mode "$mode" 2>/dev/null
-  }
-  apply_mode || echo "kiosk: could not set $out to $mode" >&2
-  # The TV turning off and on reconnects HDMI, and the compositor goes back
-  # to the TV's preferred mode (skewed again on 1366x768 TVs). Put ours
-  # back whenever that happens.
-  (
-    want="${mode%@*}"
-    while sleep 3; do
-      cur="$(wlr-randr 2>/dev/null | awk -v o="$out" '$1 == o { f = 1 } f && /current/ { print $1; exit }')"
-      if [ -n "$cur" ] && [ "$cur" != "$want" ]; then
-        apply_mode && echo "kiosk: $out was $cur after a reconnect; set $mode again" >&2
-      fi
-    done
-  ) &
+}
+apply_mode() { # output WxH[@Hz]
+  wlr-randr --output "$1" --mode "$2" 2>/dev/null ||
+    wlr-randr --output "$1" --custom-mode "$2" 2>/dev/null
+}
+current_mode() { # output -> WxH
+  wlr-randr 2>/dev/null | awk -v o="$1" '$1 == o { f = 1 } f && /current/ { print $1; exit }'
+}
+keep_mode() {
+  # shellcheck disable=SC2046 # "output mode": two words on purpose
+  set -- $(want_mode)
+  [ $# -eq 2 ] || return 0
+  cur="$(current_mode "$1")"
+  if [ -n "$cur" ] && [ "$cur" != "${2%@*}" ]; then
+    apply_mode "$1" "$2" && echo "kiosk: $1 was $cur; set $2" >&2
+  fi
+}
+if command -v wlr-randr >/dev/null; then
+  keep_mode
+  # A TV turning off and on (or being swapped) reconnects HDMI, and the
+  # compositor goes back to the TV's preferred mode. Put ours back.
+  (while sleep 3; do keep_mode; done) &
 fi
 
 # A crash or power cut must not bring up the "restore pages?" bubble.

@@ -40,17 +40,24 @@ full boot is rare.
 
 ## Picture size and overscan
 
-Many cheap TVs have a 1366×768 panel. The Pi 4 draws that width skewed, so
-when the TV's preferred mode is 1366×768 the installer sends 1360×768
-instead (`video=HDMI-A-1:1360x768M@60` in `cmdline.txt`). Then set the TV's
-picture size to **Unscaled**, **Just Scan**, **Screen Fit** or
-**Point-to-Point** so it neither crops nor blurs the edges.
+tvshell picks the screen mode each time it starts, from the TV that's
+connected, so the Pi can move between TVs:
 
-- A `video=` setting already in `cmdline.txt` is never changed.
-- To choose a mode when installing, run
-  `sudo TVSHELL_VIDEO=1920x1080@60 sh install.sh`.
-- To change it later, edit `video=...` in `/boot/firmware/cmdline.txt` and
-  reboot.
+- **1366×768 TVs** (common on cheap sets) get 1360×768: the Pi 4 draws
+  1366 pixels wide skewed. Set the TV's picture size to **Unscaled**,
+  **Just Scan**, **Screen Fit** or **Point-to-Point** so it neither crops
+  nor blurs the edges.
+- **4K TVs** get 1920×1080: Chromium on a Pi 4 is sluggish at 3840×2160,
+  and 1080p looks sharp on a 4K panel.
+- **Other TVs** keep their own preferred mode.
+
+It checks again every few seconds, so turning the TV off and on, or
+plugging into another TV, puts the right mode back.
+
+- To fix one mode instead, add `video=HDMI-A-1:1280x720@60` (for example)
+  to `/boot/firmware/cmdline.txt` and reboot, or install with
+  `sudo TVSHELL_VIDEO=1280x720@60 sh install.sh`. A `video=` setting is
+  never changed.
 - If the TV still crops the picture, the shell keeps its content about 4%
   away from the edges anyway.
 

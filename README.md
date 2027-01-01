@@ -132,7 +132,23 @@ For UI work with hot reload, keep `bin/tvshelld --dev` running and run
 
 ## Widgets
 
-Start from the
+Published widgets. Install one from the admin's **Widgets** tab with its
+name, such as `richardwooding/tvshell-widget-art`:
+
+| Widget | What it shows |
+| --- | --- |
+| [Calendar](https://github.com/richardwooding/tvshell-widget-calendar) | Upcoming events from private iCal links (Google, iCloud, Outlook) |
+| [Countdown](https://github.com/richardwooding/tvshell-widget-countdown) | Days until a date, or since it |
+| [Feed](https://github.com/richardwooding/tvshell-widget-feed) | Headlines from RSS, Atom and JSON Feed |
+| [Forecast](https://github.com/richardwooding/tvshell-widget-forecast) | Today's weather and the next few days |
+| [Weather](https://github.com/richardwooding/tvshell-widget-weather) | Current temperature and conditions |
+| [World clocks](https://github.com/richardwooding/tvshell-widget-worldclock) | The time in several places |
+| [Photo frame](https://github.com/richardwooding/tvshell-widget-photos) | A slideshow from image links and photo feeds |
+| [Slow art](https://github.com/richardwooding/tvshell-widget-art) | A public-domain artwork from the Cleveland Museum of Art, changing every few minutes |
+| [On this day](https://github.com/richardwooding/tvshell-widget-onthisday) | Today's date in history from Wikipedia, with a picture |
+| [Wi-Fi QR code](https://github.com/richardwooding/tvshell-widget-wifi) | A code guests scan to join your Wi-Fi |
+
+To make your own, start from the
 [tvshell-widget-template](https://github.com/richardwooding/tvshell-widget-template)
 repo: on GitHub, **Use this template** gives you a widget repo with a build
 and a release workflow. The widgets shown above were all made from it.

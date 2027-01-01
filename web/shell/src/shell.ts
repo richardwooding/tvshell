@@ -36,6 +36,12 @@ export class TvShell extends LitElement {
   private readySent = false;
   private stop?: () => void;
 
+  // Turning pages by themselves (layout.autoAdvance): the last keypress,
+  // home or return from an app, and the last page turn, in ms.
+  private lastInput = Date.now();
+  private lastTurn = 0;
+  private autoTimer = 0;
+
   protected createRenderRoot() {
     return this;
   }
@@ -44,12 +50,43 @@ export class TvShell extends LitElement {
     super.connectedCallback();
     window.addEventListener("keydown", this.onKey, true);
     this.stop = connect(this.onServer, () => void this.load());
+    this.autoTimer = window.setInterval(() => this.autoAdvance(), 1000);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("keydown", this.onKey, true);
     this.stop?.();
+    clearInterval(this.autoTimer);
+  }
+
+  /**
+   * Once nobody has pressed a key for layout.autoAdvance.idleSeconds, show
+   * the next page every pageSeconds, wrapping round. Only on the home screen
+   * itself: not while an app, the menu, the pairing PIN or an entered widget
+   * is showing. Any key stops it where it is (it just counts as input).
+   */
+  private autoAdvance() {
+    const a = this.state?.layout.autoAdvance;
+    const n = this.state?.layout.pages.length ?? 0;
+    const now = Date.now();
+    if (!a || n < 2 || this.state!.foreground || this.entered || this.menu || this.pin) {
+      this.lastTurn = 0;
+      return;
+    }
+    if (now - this.lastInput < a.idleSeconds * 1000) {
+      this.lastTurn = 0;
+      return;
+    }
+    if (this.lastTurn === 0) {
+      // Just went idle: the first turn comes a full page interval from now.
+      this.lastTurn = now;
+      return;
+    }
+    if (now - this.lastTurn < a.pageSeconds * 1000) return;
+    this.lastTurn = now;
+    this.setPage((this.page + 1) % n);
+    this.requestUpdate();
   }
 
   private async load() {
@@ -81,6 +118,7 @@ export class TvShell extends LitElement {
         break;
       case "foreground":
         this.state.foreground = m.data as string;
+        this.lastInput = Date.now(); // opening or leaving an app is use
         break;
       case "pair": {
         const d = m.data as { pin: string; expiresIn: number };
@@ -100,6 +138,7 @@ export class TvShell extends LitElement {
         clearInterval(this.pinTimer);
         break;
       case "home":
+        this.lastInput = Date.now();
         this.goHome();
         break;
     }
@@ -127,6 +166,7 @@ export class TvShell extends LitElement {
   }
 
   private onKey = (e: KeyboardEvent) => {
+    this.lastInput = Date.now();
     if (!this.state) return;
     const key = e.key;
     let handled = true;
@@ -166,6 +206,7 @@ export class TvShell extends LitElement {
    * OK would only enter the widget again.
    */
   private onUnhandled(frame: TvWidgetFrame, key: string) {
+    this.lastInput = Date.now();
     if (this.entered !== frame) return;
     const dir = directionForKey(key);
     if (!dir && !NEXT_KEYS.has(key) && !PREV_KEYS.has(key) && !MENU_KEYS.has(key)) return;

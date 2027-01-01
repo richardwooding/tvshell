@@ -648,3 +648,48 @@ test("an app ticked off in the admin leaves the TV's home screen, and comes back
   await expect(shell.locator(".app-tile")).toHaveCount(5);
   await admin.close();
 });
+
+test("pages turn by themselves after a while without a keypress, and a key stops them", async () => {
+  const before = await api("GET", "/api/layout");
+  // Two pages, and the setting switched on from the admin's Layout tab.
+  const two = structuredClone(before);
+  two.pages.push({ id: "second", name: "Second", widgets: [] });
+  await api("PUT", "/api/layout", two);
+  const admin = await context.newPage();
+  await admin.goto(`${DAEMON}/admin/`);
+  await admin.getByRole("checkbox", { name: "Turn pages by themselves" }).check();
+  await admin.getByRole("button", { name: "Save to TV" }).click();
+  await expect.poll(async () => (await api("GET", "/api/layout")).autoAdvance).toEqual({
+    idleSeconds: 120,
+    pageSeconds: 30,
+  });
+  await admin.close();
+
+  type Shell = { page: number; lastInput: number; lastTurn: number };
+  const page = () => shell.evaluate(() => (document.querySelector("tv-shell") as unknown as Shell).page);
+  // Pretend nobody has pressed a key for 2 minutes, then that a page
+  // interval has passed since turning started.
+  await shell.evaluate(() => {
+    (document.querySelector("tv-shell") as unknown as Shell).lastInput -= 121_000;
+  });
+  await expect
+    .poll(() => shell.evaluate(() => (document.querySelector("tv-shell") as unknown as Shell).lastTurn))
+    .toBeGreaterThan(0);
+  expect(await page()).toBe(0); // the first turn waits a full interval
+  await shell.evaluate(() => {
+    (document.querySelector("tv-shell") as unknown as Shell).lastTurn -= 31_000;
+  });
+  await expect.poll(page).toBe(1);
+
+  // A key stops it where it is.
+  await shell.keyboard.press("Shift");
+  await shell.evaluate(() => {
+    (document.querySelector("tv-shell") as unknown as Shell).lastTurn -= 31_000;
+  });
+  await shell.waitForTimeout(1500);
+  expect(await page()).toBe(1);
+
+  const cur = await api("GET", "/api/layout");
+  await api("PUT", "/api/layout", { ...before, revision: cur.revision });
+  await expect.poll(page).toBe(0);
+});

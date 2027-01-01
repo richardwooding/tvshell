@@ -926,6 +926,7 @@ export class TvAdmin extends LitElement {
         <button class="ghost" ?disabled=${!this.dirty} @click=${this.discard}>Discard changes</button>
         ${this.dirty ? html`<span class="muted">Unsaved changes</span>` : nothing}
       </div>
+      ${this.viewAutoAdvance()}
       <tv-layout-editor
         .layout=${this.draft}
         .placeables=${this.placeables()}
@@ -935,6 +936,74 @@ export class TvAdmin extends LitElement {
         }}
       ></tv-layout-editor>
     `;
+  }
+
+  private setAutoAdvance(a: Layout["autoAdvance"]) {
+    if (!this.draft) return;
+    if (a) this.draft.autoAdvance = a;
+    else delete this.draft.autoAdvance;
+    this.dirty = true;
+    this.requestUpdate();
+  }
+
+  /** "Turn pages by themselves": off, or minutes idle and seconds per page. */
+  private viewAutoAdvance() {
+    const d = this.draft;
+    if (!d) return nothing;
+    const a = d.autoAdvance;
+    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v) || lo));
+    const cur = a ?? { idleSeconds: 120, pageSeconds: 30 };
+    return html`<section class="auto-advance">
+      <label class="check">
+        <input
+          type="checkbox"
+          .checked=${!!a}
+          @change=${(e: Event) => this.setAutoAdvance((e.target as HTMLInputElement).checked ? cur : undefined)}
+        />
+        Turn pages by themselves when nobody is using the TV
+      </label>
+      ${a
+        ? html`<div class="auto-fields">
+            <label
+              >after
+              <input
+                type="number"
+                min="1"
+                max="60"
+                step="1"
+                .value=${String(Math.max(1, Math.round(a.idleSeconds / 60)))}
+                @change=${(e: Event) =>
+                  this.setAutoAdvance({
+                    ...a,
+                    idleSeconds: clamp(Number((e.target as HTMLInputElement).value), 1, 60) * 60,
+                  })}
+              />
+              minutes without a keypress,</label
+            >
+            <label
+              >show each page for
+              <input
+                type="number"
+                min="5"
+                max="3600"
+                step="1"
+                .value=${String(a.pageSeconds)}
+                @change=${(e: Event) =>
+                  this.setAutoAdvance({
+                    ...a,
+                    pageSeconds: clamp(Number((e.target as HTMLInputElement).value), 5, 3600),
+                  })}
+              />
+              seconds.</label
+            >
+          </div>
+          <p class="muted small">
+            ${d.pages.length < 2
+              ? "Add a second page for this to do anything."
+              : "Any key on the remote stops it on the page that's showing."}
+          </p>`
+        : nothing}
+    </section>`;
   }
 
   private viewWallpaper() {

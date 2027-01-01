@@ -19,7 +19,8 @@ Raspberry Pi 4.
   GLSL shader. Live wallpapers pause while an app is showing.
 - **Edit from your phone or laptop.** Open `http://tvshell.local/admin/`,
   pair with a PIN shown on the TV, then drag widgets around. The TV updates
-  as soon as you save.
+  as soon as you save. Pages can turn by themselves when nobody is using
+  the TV, like a photo frame.
 
 ```
 TV remote ──CEC──┐

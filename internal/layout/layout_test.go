@@ -87,3 +87,43 @@ func TestDecodeVersionChecks(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+func TestAutoAdvance(t *testing.T) {
+	l := Default()
+	if l.AutoAdvance != nil {
+		t.Fatal("off by default")
+	}
+	l.AutoAdvance = &AutoAdvance{IdleSeconds: 120, PageSeconds: 30}
+	if err := l.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []AutoAdvance{
+		{IdleSeconds: 29, PageSeconds: 30},
+		{IdleSeconds: 3601, PageSeconds: 30},
+		{IdleSeconds: 120, PageSeconds: 4},
+		{IdleSeconds: 120, PageSeconds: 3601},
+	} {
+		l.AutoAdvance = &a
+		if err := l.Validate(); err == nil {
+			t.Errorf("%+v should be rejected", a)
+		}
+	}
+
+	s, err := Open(filepath.Join(t.TempDir(), "layout.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l = s.Get()
+	l.AutoAdvance = &AutoAdvance{IdleSeconds: 60, PageSeconds: 10}
+	if _, err := s.Put(l); err != nil {
+		t.Fatal(err)
+	}
+	got := s.Get()
+	if got.AutoAdvance == nil || *got.AutoAdvance != (AutoAdvance{IdleSeconds: 60, PageSeconds: 10}) {
+		t.Fatalf("not kept: %+v", got.AutoAdvance)
+	}
+	got.AutoAdvance.PageSeconds = 99
+	if s.Get().AutoAdvance.PageSeconds != 10 {
+		t.Fatal("Get must return a copy")
+	}
+}

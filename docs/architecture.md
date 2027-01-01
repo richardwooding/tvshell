@@ -73,6 +73,12 @@ direction, preferring elements that overlap on the cross axis. The shell
 receives keys as ordinary DOM events, so a plugged-in keyboard and injected
 keys behave the same.
 
+With `autoAdvance` set in the layout (`{idleSeconds, pageSeconds}`, from
+the admin's Layout tab), the shell shows the next page every `pageSeconds`
+once no key has arrived for `idleSeconds`, wrapping round. It only does so
+on the home screen itself (not over an app, the menu, the pairing PIN or an
+entered widget), and any key stops it on the page that's showing.
+
 Widgets render as `<tv-widget-frame>` sandboxed iframes. Interactive widgets
 can be "entered" with OK. Keys are then forwarded to them over postMessage
 until Back, and the iframe itself never takes DOM focus.

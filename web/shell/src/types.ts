@@ -34,6 +34,8 @@ export interface Layout {
   theme: { accent?: string; font?: string };
   wallpaper: Wallpaper;
   pages: Page[];
+  /** Turn pages by themselves after idleSeconds without a keypress. */
+  autoAdvance?: { idleSeconds: number; pageSeconds: number };
 }
 
 export interface App {

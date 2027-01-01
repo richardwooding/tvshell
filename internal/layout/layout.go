@@ -64,14 +64,31 @@ type Page struct {
 	Wallpaper *Wallpaper `json:"wallpaper,omitempty"` // overrides the global wallpaper
 }
 
+// AutoAdvance turns the home-screen pages by themselves once nobody has
+// pressed a key for a while, like a photo frame. Nil means off.
+type AutoAdvance struct {
+	// IdleSeconds without a keypress before pages start turning.
+	IdleSeconds int `json:"idleSeconds"`
+	// PageSeconds each page is shown for while turning.
+	PageSeconds int `json:"pageSeconds"`
+}
+
+// Limits for AutoAdvance.
+const (
+	MinIdleSeconds = 30
+	MinPageSeconds = 5
+	MaxAutoSeconds = 3600
+)
+
 // Layout is the whole document.
 type Layout struct {
-	Version   int       `json:"version"`
-	Revision  int64     `json:"revision"`
-	Grid      Grid      `json:"grid"`
-	Theme     Theme     `json:"theme"`
-	Wallpaper Wallpaper `json:"wallpaper"`
-	Pages     []Page    `json:"pages"`
+	Version     int          `json:"version"`
+	Revision    int64        `json:"revision"`
+	Grid        Grid         `json:"grid"`
+	Theme       Theme        `json:"theme"`
+	Wallpaper   Wallpaper    `json:"wallpaper"`
+	Pages       []Page       `json:"pages"`
+	AutoAdvance *AutoAdvance `json:"autoAdvance,omitempty"`
 }
 
 var idRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -91,6 +108,14 @@ func (l *Layout) Validate() error {
 	}
 	if len(l.Pages) == 0 {
 		return errors.New("layout: at least one page is required")
+	}
+	if a := l.AutoAdvance; a != nil {
+		if a.IdleSeconds < MinIdleSeconds || a.IdleSeconds > MaxAutoSeconds {
+			return fmt.Errorf("layout: autoAdvance.idleSeconds must be %d-%d", MinIdleSeconds, MaxAutoSeconds)
+		}
+		if a.PageSeconds < MinPageSeconds || a.PageSeconds > MaxAutoSeconds {
+			return fmt.Errorf("layout: autoAdvance.pageSeconds must be %d-%d", MinPageSeconds, MaxAutoSeconds)
+		}
 	}
 	pageIDs := map[string]bool{}
 	for _, p := range l.Pages {

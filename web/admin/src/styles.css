@@ -304,6 +304,32 @@ td.actions {
   margin-top: 4px;
 }
 
+/* Layout: turn pages by themselves */
+.auto-advance {
+  margin: 8px 0 12px;
+}
+.auto-advance .auto-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 6px 0 0 24px;
+}
+.auto-advance .auto-fields label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0;
+  margin: 0;
+  white-space: nowrap;
+}
+.auto-advance input[type="number"] {
+  width: 4.5em;
+  margin: 0 6px;
+}
+.auto-advance .small {
+  margin: 6px 0 0 24px;
+}
+
 /* Apps */
 .apps {
   display: flex;

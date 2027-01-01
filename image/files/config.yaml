@@ -14,7 +14,9 @@ browser:
 
 cec:
   enabled: true
-  device: /dev/cec0
+  # "auto": the CEC device of the HDMI port the TV is on (a Raspberry Pi 4
+  # has two, /dev/cec0 and /dev/cec1). Or name one, e.g. /dev/cec0.
+  device: auto
   osdName: tvshell
   # Turn the TV on and switch to our input when tvshell starts.
   wakeTV: true

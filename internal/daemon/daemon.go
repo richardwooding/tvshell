@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -210,11 +211,78 @@ func loopbackURLHost(a net.Addr) string {
 	return "localhost:" + port
 }
 
+// For tests: the CEC device nodes and their physical addresses.
+var (
+	cecDevices   = func() []string { p, _ := filepath.Glob("/dev/cec*"); return p }
+	readPhysAddr = cec.ReadPhysAddr
+)
+
+// cecAuto reports whether the CEC device is picked by which HDMI port the
+// TV is on, rather than named in the config.
+func (d *Daemon) cecAuto() bool {
+	return d.cfg.CEC.Device == "" || d.cfg.CEC.Device == "auto"
+}
+
+// cecPath is the CEC device to use: the configured one, or (auto) the first
+// whose HDMI port has a TV on it. A Raspberry Pi 4 has two ports, cec0 and
+// cec1; the one without a TV has the invalid physical address f.f.f.f.
+// With no TV found, the first device, so the TV can still appear on it.
+func (d *Daemon) cecPath() string {
+	if !d.cecAuto() {
+		return d.cfg.CEC.Device
+	}
+	if p, ok := cecTVPort(); ok {
+		return p
+	}
+	if paths := cecDevices(); len(paths) > 0 {
+		slices.Sort(paths)
+		return paths[0]
+	}
+	return "/dev/cec0"
+}
+
+// cecTVPort is the first CEC device whose HDMI port has a TV on it.
+func cecTVPort() (string, bool) {
+	paths := cecDevices()
+	slices.Sort(paths)
+	for _, p := range paths {
+		if pa, err := readPhysAddr(p); err == nil && pa != cec.InvalidPhysAddr {
+			return p, true
+		}
+	}
+	return "", false
+}
+
+// watchCECPort ends an auto-picked CEC session (cancel) once its port has
+// no TV and another port has one, so the TV's remote follows the cable.
+func (d *Daemon) watchCECPort(ctx context.Context, path string, ad *cec.Adapter, cancel context.CancelFunc) {
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if ad.State().Phys != cec.InvalidPhysAddr {
+				continue
+			}
+			// Only for a TV found elsewhere: with the TV off at the wall no
+			// port has one, and it will come back on this one.
+			if next, ok := cecTVPort(); ok && next != path {
+				d.log.Info("cec: the TV is on another HDMI port now", "from", path, "to", next)
+				cancel()
+				return
+			}
+		}
+	}
+}
+
 func (d *Daemon) runCEC(ctx context.Context) {
 	for ctx.Err() == nil {
-		ad, err := cec.Open(d.cfg.CEC.Device, d.cfg.CEC.OSDName)
+		path := d.cecPath()
+		ad, err := cec.Open(path, d.cfg.CEC.OSDName)
 		if err != nil {
-			d.log.Warn("cec unavailable", "device", d.cfg.CEC.Device, "err", err)
+			d.log.Warn("cec unavailable", "device", path, "err", err)
 			if errors.Is(err, cec.ErrUnsupported) || errors.Is(err, os.ErrNotExist) {
 				return
 			}
@@ -226,6 +294,10 @@ func (d *Daemon) runCEC(ctx context.Context) {
 		d.cecDev.Store(dev)
 		d.cecAd.Store(ad)
 		devCtx, cancel := context.WithCancel(ctx)
+		d.log.Info("cec: using", "device", path, "phys", ad.State().Phys, "auto", d.cecAuto())
+		if d.cecAuto() {
+			go d.watchCECPort(devCtx, path, ad, cancel)
+		}
 		go func() {
 			for {
 				select {

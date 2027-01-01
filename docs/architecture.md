@@ -32,7 +32,9 @@ virtual remote (/api) ────┘
 
 - [`github.com/richardwooding/cec`](https://github.com/richardwooding/cec)
   (a separate module, extracted from tvshell) is a pure-Go CEC playback
-  device: ioctls on `/dev/cec0`, with no cgo. It reports remote keys as CEC
+  device: ioctls on `/dev/cecN`, with no cgo. tvshelld uses the CEC device
+  of the HDMI port the TV is on (`cec.device: auto`: the one whose physical
+  address isn't f.f.f.f), and moves to the other port if the cable does. It reports remote keys as CEC
   key codes, which `internal/input/cecmap` turns into tvshell actions. It claims a logical address, answers OSD-name,
   power-status and menu requests, tracks the active source, and reports
   standby. The protocol logic doesn't depend on the OS and is unit tested

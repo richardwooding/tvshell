@@ -174,7 +174,7 @@ func (s *Scanner) read(ctx context.Context, dev *evdev.InputDevice, p evdev.Inpu
 
 // isCECRemote reports whether an input device is the kernel's HDMI-CEC
 // remote-control passthrough (an rc device with the "cec" protocol). The TV
-// remote already reaches tvshelld over /dev/cec0; reading this copy too
+// remote already reaches tvshelld over /dev/cecN; reading this copy too
 // would send a TV-remote volume press back to the TV a second time.
 func isCECRemote(devPath string) bool {
 	dev, err := filepath.EvalSymlinks(filepath.Join("/sys/class/input", filepath.Base(devPath), "device"))

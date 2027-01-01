@@ -24,7 +24,9 @@ type Config struct {
 		MaxBackgroundApps int              `yaml:"maxBackgroundApps"`
 	} `yaml:"browser"`
 	CEC struct {
-		Enabled bool   `yaml:"enabled"`
+		Enabled bool `yaml:"enabled"`
+		// Device is the CEC device node, or "auto" (the default): the one
+		// on the HDMI port the TV is connected to.
 		Device  string `yaml:"device"`
 		OSDName string `yaml:"osdName"`
 		// WakeTV turns the TV on and selects our input at startup.
@@ -66,7 +68,7 @@ func Defaults() Config {
 	c.Browser.Kiosk = true
 	c.Browser.MaxBackgroundApps = 0 // automatic, from the memory size
 	c.CEC.Enabled = true
-	c.CEC.Device = "/dev/cec0"
+	c.CEC.Device = "auto"
 	c.CEC.OSDName = "tvshell"
 	c.CEC.WakeTV = true
 	c.Input.Gamepads = true

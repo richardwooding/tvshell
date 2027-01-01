@@ -152,6 +152,7 @@ func (s *Server) routes() {
 	m.HandleFunc("PUT /api/layout", s.authed(s.putLayout))
 	m.HandleFunc("GET /api/apps", s.authed(s.listApps))
 	m.HandleFunc("POST /api/apps/{id}/launch", s.authed(s.launchApp))
+	m.HandleFunc("PUT /api/apps/{id}", s.authed(s.setApp))
 	m.HandleFunc("POST /api/home", s.authed(s.home))
 	m.HandleFunc("POST /api/remote", s.authed(s.remote))
 	m.HandleFunc("POST /api/remote/text", s.authed(s.remoteText))
@@ -526,8 +527,39 @@ func (s *Server) putLayout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, saved)
 }
 
+// listApps lists the apps on the home screen; ?all=1 includes hidden ones.
 func (s *Server) listApps(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("all") == "1" {
+		writeJSON(w, http.StatusOK, s.opts.Apps.All())
+		return
+	}
 	writeJSON(w, http.StatusOK, s.opts.Apps.Visible())
+}
+
+// setApp shows or hides an app on the home screen, built-in ones too.
+func (s *Server) setApp(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Hidden *bool `json:"hidden"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if body.Hidden == nil {
+		writeErr(w, http.StatusBadRequest, errors.New("hidden is required"))
+		return
+	}
+	if err := s.opts.Apps.SetHidden(r.PathValue("id"), *body.Hidden); err != nil {
+		if errors.Is(err, apps.ErrUnknownApp) {
+			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	s.log.Info("app shown or hidden", "app", r.PathValue("id"), "hidden", *body.Hidden)
+	s.opts.Hub.Broadcast("apps", s.opts.Apps.Visible())
+	writeJSON(w, http.StatusOK, s.opts.Apps.All())
 }
 
 func (s *Server) launchApp(w http.ResponseWriter, r *http.Request) {

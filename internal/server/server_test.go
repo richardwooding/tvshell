@@ -497,3 +497,30 @@ func TestRemoteHold(t *testing.T) {
 		t.Fatalf("edges: %s", got)
 	}
 }
+
+func TestShowHideApps(t *testing.T) {
+	e := newEnv(t)
+	if rec := e.do("PUT", "/api/apps/netflix", tv, map[string]any{"hidden": true}, nil); rec.Code != 200 {
+		t.Fatalf("hide: %d %s", rec.Code, rec.Body)
+	}
+	var vis, all []apps.App
+	json.Unmarshal(e.do("GET", "/api/apps", tv, nil, nil).Body.Bytes(), &vis)
+	json.Unmarshal(e.do("GET", "/api/apps?all=1", tv, nil, nil).Body.Bytes(), &all)
+	if len(vis) != 3 || len(all) != 4 {
+		t.Fatalf("visible %d, all %d", len(vis), len(all))
+	}
+	for _, a := range vis {
+		if a.ID == "netflix" {
+			t.Fatal("netflix still visible")
+		}
+	}
+	if rec := e.do("PUT", "/api/apps/nope", tv, map[string]any{"hidden": true}, nil); rec.Code != 404 {
+		t.Fatalf("unknown app: %d", rec.Code)
+	}
+	if rec := e.do("PUT", "/api/apps/netflix", tv, map[string]any{}, nil); rec.Code != 400 {
+		t.Fatalf("missing hidden: %d", rec.Code)
+	}
+	if rec := e.do("PUT", "/api/apps/netflix", lan, map[string]any{"hidden": false}, nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unpaired LAN: %d", rec.Code)
+	}
+}

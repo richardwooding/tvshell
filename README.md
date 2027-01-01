@@ -11,7 +11,7 @@ Raspberry Pi 4.
   controllers (USB or Bluetooth) and keyboards work too.
 - **Streaming apps.** YouTube (the TV interface), Netflix, Prime Video and
   Disney+ run in Chromium with Widevine. Remote keys are translated for each
-  app.
+  app. Untick the ones you don't use on the admin's **Apps** tab.
 - **Widgets.** Widgets live in their own GitHub repos and install from a
   release. Each one runs in a sandboxed iframe and can only reach the hosts it
   declares.

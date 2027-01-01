@@ -631,3 +631,20 @@ test("a pasted setting can be saved without leaving the field first", async () =
   expect(l.pages[0].widgets.find((w: { widget: string }) => w.widget === "builtin:apps").settings.title).toBe("Watch");
   await admin.close();
 });
+
+test("an app ticked off in the admin leaves the TV's home screen, and comes back", async () => {
+  const admin = await context.newPage();
+  await admin.goto(`${DAEMON}/admin/`);
+  await admin.locator("header nav").getByRole("button", { name: "Apps", exact: true }).click();
+  const netflix = admin.locator(".app-item", { hasText: "Netflix" });
+  const box = netflix.getByRole("checkbox", { name: "Show on the TV" });
+  await expect(box).toBeChecked();
+  await box.uncheck();
+  await expect(shell.locator('.app-tile[data-app="netflix"]')).toHaveCount(0);
+  await expect(shell.locator(".app-tile")).toHaveCount(4);
+  await expect(netflix).toHaveClass(/off/); // still listed in the admin
+  await box.check();
+  await expect(shell.locator('.app-tile[data-app="netflix"]')).toHaveCount(1);
+  await expect(shell.locator(".app-tile")).toHaveCount(5);
+  await admin.close();
+});

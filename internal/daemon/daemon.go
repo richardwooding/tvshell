@@ -91,6 +91,10 @@ func (d *Daemon) Run(ctx context.Context, assets fs.FS) error {
 	if err != nil {
 		return err
 	}
+	if err := d.catalog.UseShownFile(state("apps-shown.json")); err != nil {
+		// Show every app rather than leave the TV without a home screen.
+		d.log.Warn("app show/hide choices not loaded", "err", err)
+	}
 	reg, err := widgets.OpenRegistry(state("widgets"))
 	if err != nil {
 		return err

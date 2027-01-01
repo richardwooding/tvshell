@@ -2,7 +2,7 @@ import { LitElement, html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { connect, getState, post, type ServerMessage } from "./api";
 import { directionForKey, first, last, navigate, type Candidate, type Direction } from "./focus";
-import type { Instance, Layout, State, WidgetInfo } from "./types";
+import type { App, Instance, Layout, State, WidgetInfo } from "./types";
 import "./wallpaper";
 import type { TvWallpaper } from "./wallpaper";
 import "./widgets/clock";
@@ -75,6 +75,9 @@ export class TvShell extends LitElement {
         break;
       case "widgets":
         this.state.widgets = m.data as WidgetInfo[];
+        break;
+      case "apps":
+        this.state.apps = m.data as App[];
         break;
       case "foreground":
         this.state.foreground = m.data as string;

@@ -3,6 +3,7 @@ import type { App, Layout, State, Wallpaper, WidgetInfo } from "../../shell/src/
 import { ApiError, api } from "./api";
 import { builtins, presetShaders, type Placeable } from "./builtins";
 import "./layout-editor";
+import { markdown } from "./markdown";
 import { asObjectSchema } from "./schema";
 
 type Tab = "layout" | "wallpaper" | "widgets" | "apps" | "remote" | "device";
@@ -267,6 +268,10 @@ export class TvAdmin extends LitElement {
         else this.message = "The layout was changed from another browser. Saving will report a conflict.";
       } else if (m.type === "widgets") {
         this.state.widgets = m.data as WidgetInfo[];
+      } else if (m.type === "apps") {
+        // Shown or hidden from another browser: refresh the full list.
+        this.state.apps = m.data as App[];
+        if (this.allApps) void this.loadApps();
       } else if (m.type === "foreground") {
         this.state.foreground = m.data as string;
       }
@@ -504,7 +509,7 @@ export class TvAdmin extends LitElement {
       body = html`<div class="update-card">
         <p><strong>tvshell ${u.latest.version} is available</strong>
           <span class="muted small"> · released ${new Date(u.latest.published).toLocaleDateString()}</span></p>
-        ${u.latest.notes ? html`<pre class="notes">${u.latest.notes}</pre>` : nothing}
+        ${u.latest.notes ? html`<div class="notes">${markdown(u.latest.notes)}</div>` : nothing}
         <div class="row">
           <button ?disabled=${!u.supported || this.updInProgress()} @click=${() => this.updInstall()}>Install update</button>
           <a class="muted small" href=${u.latest.url} target="_blank" rel="noopener">Release page</a>
@@ -1136,19 +1141,54 @@ export class TvAdmin extends LitElement {
     `;
   }
 
+  /** Every app, hidden ones included, for the Apps tab. */
+  private allApps?: App[];
+  private appsLoading = false;
+
+  private async loadApps() {
+    if (this.appsLoading) return;
+    this.appsLoading = true;
+    try {
+      this.allApps = await api.get<App[]>("/api/apps?all=1");
+    } catch (e) {
+      this.message = String(e);
+    } finally {
+      this.appsLoading = false;
+      this.requestUpdate();
+    }
+  }
+
+  private setAppShown(a: App, show: boolean) {
+    void this.run(async () => {
+      this.allApps = await api.send<App[]>("PUT", `/api/apps/${encodeURIComponent(a.id)}`, { hidden: !show });
+    });
+  }
+
   private viewApps() {
-    const apps: App[] = this.state?.apps ?? [];
+    if (!this.allApps) void this.loadApps();
+    const apps: App[] = this.allApps ?? this.state?.apps ?? [];
     return html`<section>
       <p>Launch an app on the TV. Press Home (or long-press Back) on the remote to return.</p>
+      <p class="muted">Untick an app to take it off the TV's home screen. It stays here, so you can put it back.</p>
       <div class="apps">
         ${apps.map(
-          (a) => html`<button
-            class="app"
-            style="--tile:${a.color ?? "#333"}"
-            @click=${() => this.run(() => api.send("POST", `/api/apps/${a.id}/launch`))}
-          >
-            ${a.name}${this.state?.foreground === a.id ? html`<small>showing</small>` : nothing}
-          </button>`,
+          (a) => html`<div class="app-item ${a.hidden ? "off" : ""}">
+            <button
+              class="app"
+              style="--tile:${a.color ?? "#333"}"
+              @click=${() => this.run(() => api.send("POST", `/api/apps/${a.id}/launch`))}
+            >
+              ${a.name}${this.state?.foreground === a.id ? html`<small>showing</small>` : nothing}
+            </button>
+            <label class="check">
+              <input
+                type="checkbox"
+                .checked=${!a.hidden}
+                @change=${(e: Event) => this.setAppShown(a, (e.target as HTMLInputElement).checked)}
+              />
+              Show on the TV
+            </label>
+          </div>`,
         )}
       </div>
       <button class="ghost" @click=${() => this.run(() => api.send("POST", "/api/home"))}>Back to home screen</button>

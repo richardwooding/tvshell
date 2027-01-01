@@ -42,6 +42,8 @@ export interface App {
   url: string;
   color?: string;
   icon?: string;
+  /** Left off the home screen (apps.yaml, or from the admin's Apps tab). */
+  hidden?: boolean;
 }
 
 export interface WidgetInfo {

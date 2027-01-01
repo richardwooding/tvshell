@@ -4,12 +4,15 @@ package apps
 
 import (
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 
@@ -68,6 +71,13 @@ func (a App) Validate() error {
 // Catalog is an ordered set of apps.
 type Catalog struct {
 	apps []App
+
+	mu sync.RWMutex
+	// shown overrides each app's Hidden, as set from the admin: true shows
+	// the app, false hides it. Kept apart from apps.yaml so the admin never
+	// rewrites a file people edit by hand.
+	shown     map[string]bool
+	shownPath string
 }
 
 // Parse reads a catalogue document.
@@ -123,9 +133,52 @@ func Merge(base, user []App) []App {
 	return out
 }
 
+// UseShownFile loads the admin's show/hide choices from path (a missing
+// file means none) and saves later changes there.
+func (c *Catalog) UseShownFile(path string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.shownPath = path
+	c.shown = map[string]bool{}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var shown map[string]bool
+	if err := json.Unmarshal(b, &shown); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if shown != nil {
+		c.shown = shown
+	}
+	return nil
+}
+
+// effective applies the admin's choice to an app. c.mu must be held.
+func (c *Catalog) effective(a App) App {
+	if show, ok := c.shown[a.ID]; ok {
+		a.Hidden = !show
+	}
+	return a
+}
+
+// All returns every app, hidden ones included.
+func (c *Catalog) All() []App {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	out := make([]App, len(c.apps))
+	for i, a := range c.apps {
+		out[i] = c.effective(a)
+	}
+	return out
+}
+
 // Visible returns apps that are not hidden.
 func (c *Catalog) Visible() []App {
-	return slices.DeleteFunc(slices.Clone(c.apps), func(a App) bool { return a.Hidden })
+	return slices.DeleteFunc(c.All(), func(a App) bool { return a.Hidden })
 }
 
 // Get returns an app by id.
@@ -134,5 +187,42 @@ func (c *Catalog) Get(id string) (App, bool) {
 	if i < 0 {
 		return App{}, false
 	}
-	return c.apps[i], true
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.effective(c.apps[i]), true
+}
+
+// ErrUnknownApp is returned for an app id not in the catalogue.
+var ErrUnknownApp = errors.New("no such app")
+
+// SetHidden shows or hides an app on the home screen and saves the choice.
+func (c *Catalog) SetHidden(id string, hidden bool) error {
+	if !slices.ContainsFunc(c.apps, func(a App) bool { return a.ID == id }) {
+		return fmt.Errorf("%w: %q", ErrUnknownApp, id)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	next := make(map[string]bool, len(c.shown)+1)
+	for k, v := range c.shown {
+		next[k] = v
+	}
+	next[id] = !hidden
+	if c.shownPath != "" {
+		b, err := json.MarshalIndent(next, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(c.shownPath), 0o755); err != nil {
+			return err
+		}
+		tmp := c.shownPath + ".tmp"
+		if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+			return err
+		}
+		if err := os.Rename(tmp, c.shownPath); err != nil {
+			return err
+		}
+	}
+	c.shown = next
+	return nil
 }

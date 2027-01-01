@@ -323,6 +323,21 @@ td.actions {
   justify-content: center;
 }
 
+.app-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.app-item.off .app {
+  opacity: 0.4;
+}
+.app-item .check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9em;
+}
+
 /* Remote */
 .remote {
   max-width: 360px;
@@ -507,13 +522,31 @@ header .signout {
   margin-top: 10px;
 }
 .update .notes {
-  white-space: pre-wrap;
-  font: inherit;
   font-size: 0.9em;
-  max-height: 240px;
+  max-height: 280px;
   overflow: auto;
   margin: 8px 0 0;
   color: var(--muted);
+}
+.update .notes h4,
+.update .notes h5,
+.update .notes h6 {
+  margin: 10px 0 4px;
+  color: var(--fg);
+  font-size: 1em;
+}
+.update .notes p,
+.update .notes ul {
+  margin: 4px 0 8px;
+}
+.update .notes ul {
+  padding-left: 1.3em;
+}
+.update .notes li {
+  margin: 3px 0;
+}
+.update .notes strong {
+  color: var(--fg);
 }
 .update-progress ol {
   margin: 6px 0;

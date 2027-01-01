@@ -113,10 +113,10 @@ export class TvShell extends LitElement {
   // --- input -------------------------------------------------------------
 
   private focusables(): Candidate<string>[] {
-    return [...this.querySelectorAll<HTMLElement>(".grid [data-focus-id]")].map((el) => {
-      const r = el.getBoundingClientRect();
-      return { item: el.dataset.focusId!, rect: { x: r.left, y: r.top, w: r.width, h: r.height } };
-    });
+    return [...this.querySelectorAll<HTMLElement>(".grid [data-focus-id]")].map((el) => ({
+      item: el.dataset.focusId!,
+      rect: layoutRect(el),
+    }));
   }
 
   private el(id: string): HTMLElement | null {
@@ -188,9 +188,8 @@ export class TvShell extends LitElement {
       else if (dir === "left") this.setPage(this.page - 1, "right");
       return;
     }
-    const r = cur.getBoundingClientRect();
     const next = navigate(
-      { x: r.left, y: r.top, w: r.width, h: r.height },
+      layoutRect(cur),
       dir,
       cands.filter((c) => c.item !== this.focused),
     );
@@ -389,3 +388,24 @@ export class TvShell extends LitElement {
 }
 
 customElements.define("tv-shell", TvShell);
+
+/**
+ * Where an element sits on screen without its transform. The focused tile
+ * is scaled up (with a short transition), so its box, and the box of a tile
+ * still shrinking back, are a few pixels off; comparing those put Home on
+ * the wrong tile when it came in mid-animation. Assumes a centred scale,
+ * which is all the focus style uses.
+ */
+function layoutRect(el: HTMLElement): { x: number; y: number; w: number; h: number } {
+  const r = el.getBoundingClientRect();
+  const t = getComputedStyle(el).transform;
+  if (t && t !== "none") {
+    const m = new DOMMatrixReadOnly(t);
+    if (m.a > 0 && m.d > 0) {
+      const w = r.width / m.a;
+      const h = r.height / m.d;
+      return { x: r.left + (r.width - w) / 2, y: r.top + (r.height - h) / 2, w, h };
+    }
+  }
+  return { x: r.left, y: r.top, w: r.width, h: r.height };
+}

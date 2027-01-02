@@ -55,6 +55,7 @@ type Daemon struct {
 
 	triggers  chan actions.Trigger
 	readyOnce sync.Once
+	ready     atomic.Bool
 
 	// For automatic updates: when the last input arrived (Unix ns) and
 	// whether the TV said it went to standby.
@@ -186,6 +187,7 @@ func (d *Daemon) Run(ctx context.Context, assets fs.FS) error {
 		}
 		d.log.Info("browser ready", "mode", cfg.Browser.Mode)
 		go d.prewarmLastApp()
+		go d.checkShellShows(ctx, 45*time.Second)
 		d.browser.Supervise(ctx, 2*time.Second)
 	}()
 
@@ -452,7 +454,27 @@ func (d *Daemon) execute(t actions.Trigger) {
 	}
 }
 
+// checkShellShows loads the shell again if it hasn't reported ready within
+// wait of the browser being ready. Chromium has been seen to start on a blank
+// page, ignoring the shell's URL, on the very first start of a new profile
+// (a freshly flashed card): the TV then shows a grey screen.
+func (d *Daemon) checkShellShows(ctx context.Context, wait time.Duration) {
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(wait):
+	}
+	if d.ready.Load() {
+		return
+	}
+	d.log.Warn("shell not ready; loading it again", "after", wait.String())
+	if err := d.browser.ReloadShell(); err != nil {
+		d.log.Warn("reloading the shell failed", "err", err)
+	}
+}
+
 func (d *Daemon) onShellReady() {
+	d.ready.Store(true)
 	d.readyOnce.Do(func() {
 		attrs := []any{"since_daemon_start", time.Since(d.started).Round(time.Millisecond).String()}
 		if up, ok := kernelUptime(); ok {

@@ -193,10 +193,32 @@ func (b *Browser) connect(ctx context.Context) (context.Context, error) {
 			return shellCtx, nil
 		}
 	}
-	// The kiosk did not open the shell (or it was navigated away): open it.
+	// The kiosk did not open the shell (or it was navigated away). Chromium
+	// can also start on a blank page and ignore the URL it was given: seen on
+	// the very first start of a new profile (a freshly flashed card). Load the
+	// shell in a blank page if there is one, the one on screen, and only
+	// otherwise in a new tab.
+	for _, t := range targets {
+		if t.Type == "page" && (t.URL == "" || t.URL == "about:blank") {
+			b.log.Info("loading the shell in a blank page", "url", t.URL)
+			shellCtx, _ := chromedp.NewContext(alloc, chromedp.WithTargetID(target.ID(t.ID)))
+			if err := chromedp.Do(shellCtx, chromedp.Navigate(b.opts.ShellURL)); err != nil {
+				return nil, fmt.Errorf("open shell in blank page: %w", err)
+			}
+			b.closeStrays(shellCtx, targets, t.ID)
+			if err := activate(shellCtx); err != nil {
+				b.log.Warn("could not bring the shell to the front", "err", err)
+			}
+			return shellCtx, nil
+		}
+	}
+	b.log.Info("opening the shell in a new tab")
 	shellCtx, _ := chromedp.NewContext(alloc, chromedp.WithNewWindow(false))
 	if err := chromedp.Do(shellCtx, chromedp.Navigate(b.opts.ShellURL)); err != nil {
 		return nil, fmt.Errorf("open shell tab: %w", err)
+	}
+	if err := activate(shellCtx); err != nil {
+		b.log.Warn("could not bring the shell to the front", "err", err)
 	}
 	return shellCtx, nil
 }
@@ -328,6 +350,20 @@ func (b *Browser) ShowShell() error {
 	}
 	b.setForeground("")
 	return nil
+}
+
+// ReloadShell loads the shell again in its tab and brings it to the front.
+func (b *Browser) ReloadShell() error {
+	b.mu.Lock()
+	shell := b.shellCtx
+	b.mu.Unlock()
+	if shell == nil {
+		return errors.New("browser not started")
+	}
+	if err := chromedp.Do(shell, chromedp.Navigate(b.opts.ShellURL)); err != nil {
+		return err
+	}
+	return b.ShowShell()
 }
 
 // Launch brings an app to the front, opening its tab if needed.

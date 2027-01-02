@@ -62,8 +62,13 @@ Each release has an SD card image for a Raspberry Pi 4: Raspberry Pi OS Lite
    ```
    https://github.com/richardwooding/tvshell/releases/latest/download/tvshell-imager.json
    ```
+   Then **Apply & Restart**.
+
+   <img src="docs/images/imager-repository.png" width="510" alt="Raspberry Pi Imager's Content Repository dialog with Use custom URL selected and the tvshell-imager.json address entered">
 2. Choose **Raspberry Pi 4** as the device, **tvshell** as the OS, and your
    SD card.
+
+   <img src="docs/images/imager-device.png" width="400" alt="Imager's device step with Raspberry Pi 4 selected"> <img src="docs/images/imager-os.png" width="400" alt="Imager's operating system step listing tvshell 0.2.18, selected">
 3. When Imager offers to customise the image, set a hostname, a user and
    password, Wi-Fi, and SSH (ideally with your public key). Raspberry Pi
    Connect works too.

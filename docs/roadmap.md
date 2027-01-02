@@ -8,18 +8,16 @@
 | M3 wallpapers (colour, image, slideshow, video, shader), theming | Done |
 | M4 layout model and API, admin editor with drag-and-drop, PIN pairing, live update | Done, with paired-device management, a TV screen view and a phone remote. mDNS comes from avahi on Raspberry Pi OS |
 | M5 widget SDK, sandboxed host, GitHub-release installer, template | Done. The SDK is on npm (@richardwooding/tvshell-widget-sdk); fifteen widgets are published |
-| M6 package (.deb), installer, boot tuning, CI and releases | Done, including updates from the admin with rollback (0.2.8). A flashable image is still to do |
-| M7 background music | Planned |
+| M6 package (.deb), installer, boot tuning, CI and releases | Done, including updates from the admin with rollback (0.2.8), and an SD card image for Raspberry Pi Imager with first-boot setup (0.2.18) |
+| M7 background music | First version done: internet radio, chosen per page, played by the home screen with fades, paused while an app is open, and a now-playing widget |
 
 ## Next
 
-- **Image builds.** An rpi-image-gen layer that bakes the `.deb` and boot
-  tuning into a flashable image. Then a read-only root with an overlay, and
-  possibly Buildroot for faster boot.
-- **Background music (M7).** tvshelld drives `mpv` over its IPC socket.
-  Sources: local files, internet radio and playlists. Add a now-playing
-  widget and per-page enablement in the editor. Pause when an app starts and
-  resume on Home.
+- **Image hardening.** A read-only root with an overlay, and possibly
+  Buildroot for faster boot.
+- **More music.** Music files uploaded to the TV box, and a station
+  directory to search instead of pasting links. Song titles need tvshelld
+  to read the stream's metadata, since the browser doesn't pass it on.
 - **QR code** for the admin URL in the shell's menu.
 - **Per-app tiles** with artwork, and app ordering in the editor.
 - **Release signing**, so updates are checked against a key as well as the

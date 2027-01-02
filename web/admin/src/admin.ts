@@ -3,10 +3,11 @@ import type { App, Layout, State, Wallpaper, WidgetInfo } from "../../shell/src/
 import { ApiError, api } from "./api";
 import { builtins, presetShaders, type Placeable } from "./builtins";
 import "./layout-editor";
+import { addStation, removeStation, renameStation, setPageMusic, setVolume, MAX_STATIONS } from "./music";
 import { markdown } from "./markdown";
 import { asObjectSchema } from "./schema";
 
-type Tab = "layout" | "wallpaper" | "widgets" | "apps" | "remote" | "device";
+type Tab = "layout" | "wallpaper" | "music" | "widgets" | "apps" | "remote" | "device";
 
 interface WallpaperItem {
   name: string;
@@ -934,7 +935,188 @@ export class TvAdmin extends LitElement {
           this.dirty = true;
           this.requestUpdate();
         }}
+        @page=${(e: CustomEvent<string>) => {
+          this.editPage = e.detail;
+          this.requestUpdate();
+        }}
       ></tv-layout-editor>
+      ${this.viewPageMusic()}
+    `;
+  }
+
+  /** The page showing in the layout editor. */
+  private editPage = "";
+
+  private changeDraft(fn: (l: Layout) => void) {
+    if (!this.draft) return;
+    fn(this.draft);
+    this.dirty = true;
+    this.requestUpdate();
+  }
+
+  /** "Music on this page", under the layout editor. */
+  private viewPageMusic() {
+    const d = this.draft!;
+    const page = d.pages.find((p) => p.id === this.editPage) ?? d.pages[0];
+    const stations = d.music?.stations ?? [];
+    return html`<section class="page-music">
+      <label
+        >Music on the ${page.name} page
+        <select
+          @change=${(e: Event) =>
+            this.changeDraft((l) => setPageMusic(l, page.id, (e.target as HTMLSelectElement).value))}
+        >
+          <option value="" .selected=${!page.music}>Off</option>
+          ${stations.map((st) => html`<option value=${st.id} .selected=${page.music === st.id}>${st.name}</option>`)}
+        </select>
+      </label>
+      ${stations.length === 0
+        ? html`<span class="muted small"
+            >Add radio stations on the
+            <button
+              class="link"
+              @click=${() => {
+                this.tab = "music";
+                this.requestUpdate();
+              }}
+            >
+              Music</button
+            >
+            tab first.</span
+          >`
+        : nothing}
+    </section>`;
+  }
+
+  // --- music ---
+
+  private musicLink = "";
+  private listening = "";
+  private listenAudio?: HTMLAudioElement;
+
+  private async addStationFromLink(e: Event) {
+    e.preventDefault();
+    const link = this.musicLink.trim();
+    if (!link) return;
+    await this.run(async () => {
+      const info = await api.send<{ stream: string; name?: string }>("POST", "/api/music/resolve", { url: link });
+      let name = info.name ?? "";
+      if (!name) {
+        try {
+          name = new URL(info.stream).hostname.replace(/^www\./, "");
+        } catch {
+          name = "Radio";
+        }
+      }
+      let added = "";
+      this.changeDraft((l) => (added = addStation(l, { name, url: info.stream, source: link }).name));
+      this.musicLink = "";
+      this.message = `Added ${added}. Pick it for a page on the Layout tab, then Save to TV.`;
+    });
+  }
+
+  private listen(url: string) {
+    this.listenAudio ??= new Audio();
+    const a = this.listenAudio;
+    if (this.listening === url) {
+      a.pause();
+      a.removeAttribute("src");
+      a.load();
+      this.listening = "";
+    } else {
+      a.src = url;
+      this.listening = url;
+      a.play().catch(() => {
+        this.error = "This browser couldn't play that station.";
+        this.listening = "";
+        this.requestUpdate();
+      });
+    }
+    this.requestUpdate();
+  }
+
+  private viewMusic() {
+    const d = this.draft!;
+    const m = d.music;
+    const stations = m?.stations ?? [];
+    const usedOn = (id: string) => d.pages.filter((p) => p.music === id).map((p) => p.name);
+    return html`
+      <div class="toolbar">
+        <button ?disabled=${!this.dirty || this.busy} @click=${this.saveLayout}>Save to TV</button>
+        <button class="ghost" ?disabled=${!this.dirty} @click=${this.discard}>Discard changes</button>
+        ${this.dirty ? html`<span class="muted">Unsaved changes</span>` : nothing}
+      </div>
+      <section class="form music-tab">
+        <p class="muted">
+          Background music is internet radio. Add stations here, then choose one for each page on the Layout tab.
+          It plays while that page shows and pauses while an app is open. The remote's play/pause key pauses it.
+        </p>
+        <form class="add-station" @submit=${this.addStationFromLink}>
+          <label
+            >Add a station
+            <input
+              type="url"
+              placeholder="https://… stream, .pls or .m3u link"
+              .value=${this.musicLink}
+              @input=${(e: Event) => (this.musicLink = (e.target as HTMLInputElement).value)}
+            />
+          </label>
+          <button ?disabled=${this.busy || stations.length >= MAX_STATIONS}>Add</button>
+        </form>
+        ${stations.length === 0
+          ? html`<p class="muted">No stations yet.</p>`
+          : html`<table class="stations">
+              ${stations.map((st) => {
+                const pages = usedOn(st.id);
+                return html`<tr>
+                  <td>
+                    <strong>${st.name}</strong>
+                    <div class="muted small url-cell">${st.source ?? st.url}</div>
+                    <div class="muted small">${pages.length ? `Plays on: ${pages.join(", ")}` : "Not on any page"}</div>
+                  </td>
+                  <td class="actions">
+                    <button class="ghost" @click=${() => this.listen(st.url)}>
+                      ${this.listening === st.url ? "Stop" : "Listen here"}
+                    </button>
+                    <button
+                      class="ghost"
+                      @click=${() => {
+                        const n = prompt("Station name", st.name);
+                        if (n !== null) this.changeDraft((l) => renameStation(l, st.id, n));
+                      }}
+                    >
+                      Rename
+                    </button>
+                    <button
+                      class="danger"
+                      @click=${() => {
+                        const warn = pages.length ? ` Music stops on ${pages.join(", ")}.` : "";
+                        if (confirm(`Delete ${st.name}?${warn}`)) this.changeDraft((l) => removeStation(l, st.id));
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>`;
+              })}
+            </table>`}
+        ${m
+          ? html`<label
+              >Volume <span class="muted small">(compared with the TV's own volume)</span>
+              <input
+                type="range"
+                min="5"
+                max="100"
+                step="5"
+                .value=${String(Math.round(m.volume * 100))}
+                @change=${(e: Event) =>
+                  this.changeDraft((l) => setVolume(l, Number((e.target as HTMLInputElement).value) / 100))}
+              />
+              <span>${Math.round(m.volume * 100)}%</span>
+            </label>`
+          : nothing}
+        <p class="muted small">The TV shows the station name, not the song: radio streams don't pass song titles to the player.</p>
+      </section>
     `;
   }
 
@@ -1381,6 +1563,7 @@ export class TvAdmin extends LitElement {
     const tabs: [Tab, string][] = [
       ["layout", "Layout"],
       ["wallpaper", "Wallpaper"],
+      ["music", "Music"],
       ["widgets", "Widgets"],
       ["apps", "Apps"],
       ["remote", "Remote"],
@@ -1389,6 +1572,7 @@ export class TvAdmin extends LitElement {
     const view = {
       layout: () => this.viewLayout(),
       wallpaper: () => this.viewWallpaper(),
+      music: () => this.viewMusic(),
       widgets: () => this.viewWidgets(),
       apps: () => this.viewApps(),
       remote: () => this.viewRemote(),

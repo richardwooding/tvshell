@@ -88,6 +88,22 @@ showing page. Turning back is instant, with no iframe reload. Widgets on a
 hidden page get a `visibility` message with `visible: false`, and `true`
 when their page comes back.
 
+Background music (`music.ts`) is one `<audio>` element in the shell page.
+The layout holds the stations (`music.stations`, each a playable stream URL)
+and a volume, and each page names a station or none (`page.music`). As pages
+turn, the player keeps the stream when the station is the same, fades over
+when it changes, and fades out on a page without music. It drops the stream
+while an app is in front, going by the `foreground` event rather than
+`document.hidden` (the kiosk's Chromium never marks the shell tab hidden),
+and sets the source again on Home so live radio rejoins now. Errors and
+stalls retry after 5 s, 15 s, then every 60 s. Playing in the browser keeps
+the Pi's one HDMI audio device (`plug` onto `hdmi:`) shared with the apps'
+tabs, which an outside player such as mpv would hold on its own.
+`POST /api/music/resolve` turns a pasted link into a stream: it follows
+`.pls` and `.m3u` playlists (two levels at most), returns HLS and direct
+streams as they are, reads the `icy-name` header for a name, and reads at
+most 64 KB in 10 s.
+
 Widgets render as `<tv-widget-frame>` sandboxed iframes. Interactive widgets
 can be "entered" with OK. Keys are then forwarded to them over postMessage
 until Back, and the iframe itself never takes DOM focus.

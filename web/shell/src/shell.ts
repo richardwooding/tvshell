@@ -8,6 +8,9 @@ import type { TvWallpaper } from "./wallpaper";
 import "./widgets/clock";
 import type { TvClock } from "./widgets/clock";
 import { appsRow } from "./widgets/apps";
+import "./widgets/music";
+import type { TvMusic } from "./widgets/music";
+import { music } from "./music";
 import "./widget-frame";
 import type { TvWidgetFrame } from "./widget-frame";
 
@@ -52,6 +55,11 @@ export class TvShell extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     window.addEventListener("keydown", this.onKey, true);
+    // In the page (it has no controls, so it doesn't show) for tests and DevTools.
+    if (!music.audio.isConnected) {
+      music.audio.id = "tv-music";
+      document.body.append(music.audio);
+    }
     this.stop = connect(this.onServer, () => void this.load());
     this.autoTimer = window.setInterval(() => this.autoAdvance(), 1000);
   }
@@ -194,6 +202,9 @@ export class TvShell extends LitElement {
     else if (NEXT_KEYS.has(key)) this.setPage(this.page + 1);
     else if (PREV_KEYS.has(key)) this.setPage(this.page - 1, "right");
     else if (MENU_KEYS.has(key)) void this.openMenu();
+    else if (key === "MediaPlayPause") handled = music.toggle();
+    else if (key === "MediaPlay") handled = music.play();
+    else if (key === "MediaPause") handled = music.pause();
     else handled = false;
 
     if (handled) {
@@ -316,6 +327,9 @@ export class TvShell extends LitElement {
       case "builtin:apps":
         body = appsRow(this.state!.apps, inst.settings);
         break;
+      case "builtin:music":
+        body = html`<tv-music></tv-music>`;
+        break;
       default: {
         const info = this.widgetInfo(inst.widget);
         if (!info) {
@@ -401,6 +415,15 @@ export class TvShell extends LitElement {
     wp?.set(page.wallpaper ?? l.wallpaper);
 
     for (const clock of this.querySelectorAll<TvClock>("tv-clock")) clock.requestUpdate();
+
+    const station = page.music ? l.music?.stations.find((st) => st.id === page.music) : undefined;
+    music.setAway(!!this.state.foreground);
+    music.set(station, l.music?.volume ?? 0.6);
+    for (const m of this.querySelectorAll<TvMusic>("tv-music")) {
+      const own = l.pages.find((p) => p.id === m.closest<HTMLElement>(".grid")?.dataset.page);
+      m.stationId = own?.music ?? "";
+      m.requestUpdate();
+    }
 
     for (const f of this.querySelectorAll<TvWidgetFrame>("tv-widget-frame")) {
       const grid = f.closest<HTMLElement>(".grid");

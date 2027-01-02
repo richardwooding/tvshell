@@ -268,6 +268,17 @@ export class TvLayoutEditor extends LitElement {
     `;
   }
 
+  private shownPage = "";
+
+  /** Tells the admin which page is showing, for its "Music on this page" select. */
+  protected updated() {
+    const id = this.layout ? this.page.id : "";
+    if (id !== this.shownPage) {
+      this.shownPage = id;
+      this.dispatchEvent(new CustomEvent("page", { detail: id }));
+    }
+  }
+
   protected render() {
     if (!this.layout) return nothing;
     const g = this.layout.grid;

@@ -49,6 +49,27 @@ async function waitForPage(match: (url: string) => boolean, timeout = 20_000): P
   throw new Error("timed out waiting for page");
 }
 
+let radioWAV: Buffer;
+
+/** Seconds of 8 kHz 8-bit mono silence as a WAV: the e2e "radio station". */
+function silenceWAV(seconds: number): Buffer {
+  const n = 8000 * seconds;
+  const b = Buffer.alloc(44 + n, 128);
+  b.write("RIFF", 0);
+  b.writeUInt32LE(36 + n, 4);
+  b.write("WAVEfmt ", 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(8000, 24);
+  b.writeUInt32LE(8000, 28);
+  b.writeUInt16LE(1, 32);
+  b.writeUInt16LE(8, 34);
+  b.write("data", 36);
+  b.writeUInt32LE(n, 40);
+  return b;
+}
+
 const focusedApp = () => shell.locator(".app-tile.focused").getAttribute("data-app");
 
 test.beforeAll(async () => {
@@ -63,6 +84,7 @@ test.beforeAll(async () => {
   const sum = createHash("sha256").update(bundle).digest("hex");
 
   latestHello = "v1.0.0";
+  radioWAV = silenceWAV(120);
   fake = createServer((req, res) => {
     const url = req.url ?? "";
     if (url === "/repos/richardwooding/tvshell/releases/latest") {
@@ -88,6 +110,13 @@ test.beforeAll(async () => {
           ],
         }),
       );
+    } else if (url === "/radio.pls") {
+      res.setHeader("Content-Type", "audio/x-scpls");
+      res.end(`[playlist]\nNumberOfEntries=1\nFile1=${fakeURL}/radio.wav\nTitle1=E2E Radio\nVersion=2\n`);
+    } else if (url === "/radio.wav") {
+      res.setHeader("Content-Type", "audio/wav");
+      res.setHeader("icy-name", "E2E Radio stream");
+      res.end(radioWAV);
     } else if (url === "/dl/widget.zip") {
       res.end(bundle);
     } else if (url === "/dl/widget.zip.sha256") {
@@ -134,7 +163,8 @@ test.beforeAll(async () => {
     channel: process.env.PW_CHANNEL || undefined,
     headless: true,
     viewport: { width: 1280, height: 720 },
-    args: [`--remote-debugging-port=${CDP_PORT}`],
+    // The autoplay flag is what image/files/kiosk.sh gives the TV's browser.
+    args: [`--remote-debugging-port=${CDP_PORT}`, "--autoplay-policy=no-user-gesture-required"],
   });
 
   // tvshelld in kiosk-like connect mode.
@@ -536,6 +566,7 @@ test("the editor checks a widget for updates and updates it in place", async () 
   const installed = await api("GET", "/api/widgets");
   expect(installed.find((w: { id: string }) => w.id === "io.github.richardwooding.hello").source).toContain("@v1.1.0");
   latestHello = "v1.0.0";
+  radioWAV = silenceWAV(120);
   await admin.close();
 });
 
@@ -777,4 +808,50 @@ test("a page's widgets stay loaded when the page is turned, and are told they're
 
   const cur = await api("GET", "/api/layout");
   await api("PUT", "/api/layout", { ...before, revision: cur.revision });
+});
+
+test("a radio station added in the admin plays on its page, and stops while an app is open", async () => {
+  const before = await api("GET", "/api/layout");
+  const admin = await context.newPage();
+  await admin.goto(`${DAEMON}/admin/`);
+  await admin.getByRole("navigation").getByRole("button", { name: "Music" }).click();
+  await admin.getByLabel("Add a station").fill(`${fakeURL}/radio.pls`);
+  await admin.getByRole("button", { name: "Add", exact: true }).click();
+  // The playlist's title names it, and the stream behind it is what's stored.
+  await expect(admin.locator(".stations strong")).toHaveText("E2E Radio");
+  await admin.getByRole("navigation").getByRole("button", { name: "Layout" }).click();
+  await admin.getByLabel(/Music on the .* page/).selectOption({ label: "E2E Radio" });
+  await admin.getByRole("button", { name: "Save to TV" }).click();
+  await expect.poll(async () => (await api("GET", "/api/layout")).pages[0].music).toBe("e2e-radio");
+  const saved = await api("GET", "/api/layout");
+  expect(saved.music.stations[0]).toMatchObject({ url: `${fakeURL}/radio.wav`, source: `${fakeURL}/radio.pls` });
+  await admin.close();
+
+  const audio = () =>
+    shell.evaluate(() => {
+      const a = document.querySelector<HTMLAudioElement>("#tv-music")!;
+      return { paused: a.paused, time: a.currentTime, src: a.getAttribute("src") ?? "" };
+    });
+  await expect.poll(async () => (await audio()).paused).toBe(false);
+  const t0 = (await audio()).time;
+  await expect.poll(async () => (await audio()).time).toBeGreaterThan(t0 + 0.3);
+  expect((await audio()).src).toBe(`${fakeURL}/radio.wav`);
+
+  // An app in front hides the shell tab: the music stops, and drops the stream.
+  await api("POST", "/api/apps/testapp/launch");
+  await expect.poll(async () => (await api("GET", "/api/info")).foreground).toBe("testapp");
+  await expect.poll(async () => (await audio()).src).toBe("");
+  await api("POST", "/api/remote", { action: "home" });
+  await expect.poll(async () => (await api("GET", "/api/info")).foreground).toBe("");
+  await expect.poll(async () => (await audio()).paused).toBe(false);
+
+  // The remote's play/pause key pauses it, and plays it again.
+  await api("POST", "/api/remote", { action: "playpause" });
+  await expect.poll(async () => (await audio()).paused).toBe(true);
+  await api("POST", "/api/remote", { action: "playpause" });
+  await expect.poll(async () => (await audio()).paused).toBe(false);
+
+  const cur = await api("GET", "/api/layout");
+  await api("PUT", "/api/layout", { ...before, revision: cur.revision });
+  await expect.poll(async () => (await audio()).src).toBe("");
 });

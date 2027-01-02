@@ -600,3 +600,41 @@ header .signout {
 .ok-text {
   color: var(--ok, #1a7f37);
 }
+
+/* Music */
+.page-music {
+  margin-top: 12px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.page-music label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.add-station {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.add-station label {
+  flex: 1;
+}
+.stations {
+  width: 100%;
+  border-collapse: collapse;
+}
+.stations td {
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.2);
+  vertical-align: top;
+}
+.stations .actions {
+  text-align: right;
+  white-space: nowrap;
+}
+.stations .url-cell {
+  overflow-wrap: anywhere;
+}

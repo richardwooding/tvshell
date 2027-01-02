@@ -39,6 +39,16 @@ export const builtins: Placeable[] = [
       },
     },
   },
+  {
+    id: "builtin:music",
+    name: "Now playing",
+    description: "The radio station this page plays (set it under the page, or on the Music tab)",
+    sizes: [
+      { w: 6, h: 2 },
+      { w: 8, h: 3 },
+      { w: 4, h: 2 },
+    ],
+  },
 ];
 
 export const presetShaders: { name: string; source: string }[] = [

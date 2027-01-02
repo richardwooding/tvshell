@@ -25,6 +25,20 @@ export interface Page {
   name: string;
   widgets: Instance[];
   wallpaper?: Wallpaper;
+  /** Station id to play while this page shows. */
+  music?: string;
+}
+
+export interface Station {
+  id: string;
+  name: string;
+  url: string;
+  source?: string;
+}
+
+export interface Music {
+  stations: Station[];
+  volume: number;
 }
 
 export interface Layout {
@@ -36,6 +50,7 @@ export interface Layout {
   pages: Page[];
   /** Turn pages by themselves after idleSeconds without a keypress. */
   autoAdvance?: { idleSeconds: number; pageSeconds: number };
+  music?: Music;
 }
 
 export interface App {

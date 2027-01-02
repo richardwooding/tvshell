@@ -127,3 +127,47 @@ func TestAutoAdvance(t *testing.T) {
 		t.Fatal("Get must return a copy")
 	}
 }
+
+func withRadio() *Layout {
+	l := Default()
+	l.Music = &Music{Volume: DefaultVolume, Stations: []Station{
+		{ID: "jazz", Name: "Jazz FM", URL: "https://radio.example.com/jazz.mp3", Source: "https://radio.example.com/jazz.pls"},
+	}}
+	l.Pages[0].Music = "jazz"
+	return l
+}
+
+func TestMusic(t *testing.T) {
+	if err := withRadio().Validate(); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]func(l *Layout){
+		"unknown station": func(l *Layout) { l.Pages[0].Music = "rock" },
+		"no stations":     func(l *Layout) { l.Music = nil },
+		"volume too low":  func(l *Layout) { l.Music.Volume = 0 },
+		"volume too high": func(l *Layout) { l.Music.Volume = 1.5 },
+		"bad station id":  func(l *Layout) { l.Music.Stations[0].ID = "a b"; l.Pages[0].Music = "a b" },
+		"empty name":      func(l *Layout) { l.Music.Stations[0].Name = "" },
+		"long name":       func(l *Layout) { l.Music.Stations[0].Name = strings.Repeat("x", MaxStationName+1) },
+		"not http":        func(l *Layout) { l.Music.Stations[0].URL = "file:///etc/passwd" },
+		"relative url":    func(l *Layout) { l.Music.Stations[0].URL = "/jazz.mp3" },
+		"bad source":      func(l *Layout) { l.Music.Stations[0].Source = "javascript:alert(1)" },
+		"duplicate station": func(l *Layout) {
+			l.Music.Stations = append(l.Music.Stations, l.Music.Stations[0])
+		},
+		"too many stations": func(l *Layout) {
+			for i := 0; i < MaxStations; i++ {
+				l.Music.Stations = append(l.Music.Stations, Station{ID: "s" + strings.Repeat("x", i%10) + string(rune('a'+i%26)) + string(rune('a'+i/26)), Name: "S", URL: "http://x.example/s"})
+			}
+		},
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			l := withRadio()
+			mutate(l)
+			if err := l.Validate(); err == nil {
+				t.Fatal("expected validation error")
+			}
+		})
+	}
+}

@@ -163,6 +163,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/wallpapers", s.authed(s.listWallpapers))
 	m.HandleFunc("POST /api/wallpapers", s.authed(s.uploadWallpaper))
 	m.HandleFunc("DELETE /api/wallpapers/{name}", s.authed(s.deleteWallpaper))
+	m.HandleFunc("POST /api/music/resolve", s.authed(s.resolveMusic))
 	m.HandleFunc("POST /api/ready", s.authed(s.ready))
 }
 

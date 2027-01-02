@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sync"
+	"unicode/utf8"
 )
 
 // SchemaVersion is the current layout document version.
@@ -62,7 +64,37 @@ type Page struct {
 	Name      string     `json:"name"`
 	Widgets   []Instance `json:"widgets"`
 	Wallpaper *Wallpaper `json:"wallpaper,omitempty"` // overrides the global wallpaper
+	// Music is the id of the station that plays while this page shows, or
+	// empty for none.
+	Music string `json:"music,omitempty"`
 }
+
+// Station is an internet radio station.
+type Station struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// URL is the stream the TV plays.
+	URL string `json:"url"`
+	// Source is the link as it was pasted (a playlist, say), for display.
+	Source string `json:"source,omitempty"`
+}
+
+// Music is background music: the stations pages can play.
+type Music struct {
+	Stations []Station `json:"stations"`
+	// Volume is relative to the TV's own volume, 0.05..1.
+	Volume float64 `json:"volume"`
+}
+
+// Limits for Music.
+const (
+	MaxStations    = 50
+	MaxStationName = 80
+	MaxStationURL  = 2048
+	MinVolume      = 0.05
+	// DefaultVolume is what a new music section starts at.
+	DefaultVolume = 0.6
+)
 
 // AutoAdvance turns the home-screen pages by themselves once nobody has
 // pressed a key for a while, like a photo frame. Nil means off.
@@ -89,6 +121,7 @@ type Layout struct {
 	Wallpaper   Wallpaper    `json:"wallpaper"`
 	Pages       []Page       `json:"pages"`
 	AutoAdvance *AutoAdvance `json:"autoAdvance,omitempty"`
+	Music       *Music       `json:"music,omitempty"`
 }
 
 var idRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -117,8 +150,15 @@ func (l *Layout) Validate() error {
 			return fmt.Errorf("layout: autoAdvance.pageSeconds must be %d-%d", MinPageSeconds, MaxAutoSeconds)
 		}
 	}
+	stations, err := l.Music.validate()
+	if err != nil {
+		return err
+	}
 	pageIDs := map[string]bool{}
 	for _, p := range l.Pages {
+		if p.Music != "" && !stations[p.Music] {
+			return fmt.Errorf("page %s: music station %q doesn't exist", p.ID, p.Music)
+		}
 		if !idRe.MatchString(p.ID) {
 			return fmt.Errorf("layout: bad page id %q", p.ID)
 		}
@@ -157,6 +197,53 @@ func (l *Layout) Validate() error {
 				}
 			}
 		}
+	}
+	return nil
+}
+
+// validate checks the stations and returns their ids.
+func (m *Music) validate() (map[string]bool, error) {
+	ids := map[string]bool{}
+	if m == nil {
+		return ids, nil
+	}
+	if m.Volume < MinVolume || m.Volume > 1 {
+		return nil, fmt.Errorf("music: volume must be between %g and 1", MinVolume)
+	}
+	if len(m.Stations) > MaxStations {
+		return nil, fmt.Errorf("music: at most %d stations", MaxStations)
+	}
+	for _, st := range m.Stations {
+		if !idRe.MatchString(st.ID) {
+			return nil, fmt.Errorf("music: bad station id %q", st.ID)
+		}
+		if ids[st.ID] {
+			return nil, fmt.Errorf("music: duplicate station id %q", st.ID)
+		}
+		ids[st.ID] = true
+		if n := utf8.RuneCountInString(st.Name); n < 1 || n > MaxStationName {
+			return nil, fmt.Errorf("music: station %s needs a name of 1-%d characters", st.ID, MaxStationName)
+		}
+		if err := checkStreamURL(st.URL); err != nil {
+			return nil, fmt.Errorf("music: station %s: %w", st.ID, err)
+		}
+		if st.Source != "" {
+			if err := checkStreamURL(st.Source); err != nil {
+				return nil, fmt.Errorf("music: station %s source: %w", st.ID, err)
+			}
+		}
+	}
+	return ids, nil
+}
+
+// checkStreamURL accepts absolute http and https links.
+func checkStreamURL(s string) error {
+	if len(s) > MaxStationURL {
+		return fmt.Errorf("link longer than %d characters", MaxStationURL)
+	}
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("%q is not an http or https link", s)
 	}
 	return nil
 }

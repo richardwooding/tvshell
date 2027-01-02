@@ -31,6 +31,10 @@ Writing your own widget takes an afternoon.
   like a photo frame.
 - **Wallpapers.** Colour, picture, slideshow, H.264 video loop, or a live
   GLSL shader. Live wallpapers pause while an app is showing.
+- **Background music.** Add internet radio stations by pasting a stream,
+  `.pls` or `.m3u` link, and choose one for each page. It fades between
+  stations as pages turn, pauses while an app is open, and the remote's
+  play/pause key pauses it.
 - **Remote first.** Your TV's own remote drives everything over HDMI-CEC
   (a pure-Go driver for the Linux CEC framework, with no libcec:
   [richardwooding/cec](https://github.com/richardwooding/cec)). Game

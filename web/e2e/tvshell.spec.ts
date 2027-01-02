@@ -764,11 +764,16 @@ test("a page's widgets stay loaded when the page is turned, and are told they're
   await shell.keyboard.press("PageUp");
   await expect(shell.locator(".grid.on")).not.toHaveAttribute("data-page", "second");
   await expect(hello.locator(".greeting")).toBeVisible();
-  const seen = await frame().evaluate(() => {
-    const w = window as unknown as { mark: number; vis: boolean[] };
-    return { mark: w.mark, vis: w.vis };
-  });
-  expect(seen).toEqual({ mark: 42, vis: [false, true] });
+  // Chromium can deliver messages to a frame on a hidden page late, so wait
+  // for them rather than reading once.
+  await expect
+    .poll(() =>
+      frame().evaluate(() => {
+        const w = window as unknown as { mark: number; vis: boolean[] };
+        return { mark: w.mark, vis: w.vis };
+      }),
+    )
+    .toEqual({ mark: 42, vis: [false, true] });
 
   const cur = await api("GET", "/api/layout");
   await api("PUT", "/api/layout", { ...before, revision: cur.revision });

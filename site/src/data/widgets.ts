@@ -44,6 +44,8 @@ export const widgets: Widget[] = [
     description: "A calm animated fish tank, with bubbles and swaying seaweed." },
   { name: "Fireplace", repo: "richardwooding/tvshell-widget-fireplace", category: "Calm and ambient", animated: "media/fireplace.gif",
     description: "A crackling fire in a brick or stone fireplace, or on its own." },
+  { name: "Birdfeeder", repo: "richardwooding/tvshell-widget-birdfeeder", category: "Calm and ambient", animated: "media/birdfeeder.gif",
+    description: "Garden birds from South Africa, Europe or North America visit a swaying seed feeder." },
   { name: "Slow art", repo: "richardwooding/tvshell-widget-art", category: "Calm and ambient", image: art,
     description: "A public-domain painting from the Cleveland Museum of Art, changing every few minutes." },
   { name: "On this day", repo: "richardwooding/tvshell-widget-onthisday", category: "Calm and ambient", image: onthisday,

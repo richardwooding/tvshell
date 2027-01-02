@@ -16,7 +16,7 @@ Writing your own widget takes an afternoon.
 
 - **Widgets.** Everything on the screen is a widget you chose: weather,
   forecast, calendar, news feeds, photo frame, world clocks, air quality, on
-  this day, an aquarium, a fireplace and
+  this day, an aquarium, a fireplace, a birdfeeder and
   [more](https://richardwooding.github.io/tvshell/widgets/). Widgets live in
   their own GitHub repos and install from a release. Each one runs in a
   sandboxed iframe and can only reach the hosts it declares.

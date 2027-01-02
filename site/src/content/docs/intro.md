@@ -20,7 +20,7 @@ are, and what they show (which city's weather, which news feed, which
 calendar). You can have several **pages** of widgets and flick between
 them with the remote.
 
-There are [fourteen ready-made widgets](/tvshell/widgets/) to start with,
+There are [fifteen ready-made widgets](/tvshell/widgets/) to start with,
 and [making your own](/tvshell/widgets/make/) is deliberately easy: a
 widget is a little web page that lives in its own GitHub repository.
 

@@ -1,6 +1,10 @@
 [Unit]
-Description=tvshell: turn cloud-init off after the first-boot setup
+Description=tvshell: finish the first boot after cloud-init's setup
 Documentation=https://github.com/richardwooding/tvshell
+# Pulled in by cloud-final (see [Install]), not by multi-user.target:
+# cloud-final runs after multi-user.target, so a unit wanted by
+# multi-user.target and ordered after cloud-final is an ordering cycle, and
+# systemd drops it.
 After=cloud-final.service
 ConditionPathExists=/etc/cloud
 ConditionPathExists=!/etc/cloud/cloud-init.disabled
@@ -10,4 +14,4 @@ Type=oneshot
 ExecStart=/usr/lib/tvshell/setup.sh cloud-init-off
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=cloud-final.service

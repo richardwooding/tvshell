@@ -50,6 +50,8 @@ nfpms:
         dst: /usr/lib/systemd/system/tvshell-sound.service
       - src: image/files/tvshell-cloud-init-off.service
         dst: /usr/lib/systemd/system/tvshell-cloud-init-off.service
+      - src: image/files/cloud-final-time.conf
+        dst: /usr/lib/systemd/system/cloud-final.service.d/tvshell-time.conf
       - src: image/files/70-tvshell.rules
         dst: /usr/lib/udev/rules.d/70-tvshell.rules
       - src: image/files/modules-load.conf

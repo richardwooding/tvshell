@@ -97,6 +97,16 @@ for unit in tvshelld tvshell-kiosk tvshell-update.path tvshell-sound tvshell-clo
 done
 [ "$(cat "$ROOT/etc/hostname")" = tvshell ] || { echo "hostname not set"; exit 1; }
 [ ! -e "$ROOT/etc/cloud/cloud-init.disabled" ] || { echo "cloud-init must stay on for Imager's settings"; exit 1; }
+[ -e "$ROOT/etc/systemd/system/cloud-final.service.wants/tvshell-cloud-init-off.service" ] ||
+  { echo "tvshell-cloud-init-off must be wanted by cloud-final"; exit 1; }
+[ -e "$ROOT/usr/lib/systemd/system/cloud-final.service.d/tvshell-time.conf" ] ||
+  { echo "cloud-final time wait missing"; exit 1; }
+# The earliest time the Pi's clock can start at (systemd-timesyncd moves the
+# clock up to this file's date at boot): the build, not the base image.
+if [ -d "$ROOT/var/lib/systemd/timesync" ]; then
+  touch "$ROOT/var/lib/systemd/timesync/clock"
+  chroot "$ROOT" chown systemd-timesync:systemd-timesync /var/lib/systemd/timesync/clock 2>/dev/null || true
+fi
 echo "    cmdline: $(cat "$ROOT/boot/firmware/cmdline.txt")"
 df -h "$ROOT" | tail -n1 | awk '{print "    root: " $3 " used, " $4 " free"}'
 

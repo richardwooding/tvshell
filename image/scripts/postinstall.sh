@@ -26,7 +26,9 @@ done
 # built in a chroot. Only starting and restarting need it.
 if command -v systemctl >/dev/null; then
   systemctl enable tvshelld.service tvshell-kiosk.service tvshell-update.path \
-    tvshell-sound.service tvshell-cloud-init-off.service
+    tvshell-sound.service
+  # reenable: before 0.2.17 it was wanted by multi-user.target (a cycle).
+  systemctl reenable tvshell-cloud-init-off.service
   systemctl set-default graphical.target
   systemctl disable getty@tty1.service 2>/dev/null || true
 fi

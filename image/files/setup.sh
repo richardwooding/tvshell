@@ -44,6 +44,14 @@ cloud_init_off() {
   [ -e /var/lib/cloud/instance/boot-finished ] || return 0
   [ ! -e /etc/tvshell/keep-cloud-init ] || return 0
   [ ! -e /etc/cloud/cloud-init.disabled ] || return 0
+  # Raspberry Pi OS's user setup (userconf, run by cloud-init) switches the
+  # boot to the console login: default target multi-user, getty on tty1,
+  # which stops the kiosk. Put the TV screen back.
+  if [ "$(systemctl get-default)" != graphical.target ]; then
+    systemctl set-default graphical.target
+  fi
+  systemctl disable getty@tty1.service 2>/dev/null || true
+  systemctl --no-block start tvshell-kiosk.service || true
   touch /etc/cloud/cloud-init.disabled
   echo "tvshell: cloud-init off (first-boot setup is done)"
 }

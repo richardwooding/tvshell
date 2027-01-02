@@ -97,7 +97,7 @@ for unit in tvshelld tvshell-kiosk tvshell-update.path tvshell-sound tvshell-clo
 done
 [ "$(cat "$ROOT/etc/hostname")" = tvshell ] || { echo "hostname not set"; exit 1; }
 [ ! -e "$ROOT/etc/cloud/cloud-init.disabled" ] || { echo "cloud-init must stay on for Imager's settings"; exit 1; }
-[ -e "$ROOT/etc/systemd/system/cloud-final.service.wants/tvshell-cloud-init-off.service" ] ||
+[ -L "$ROOT/etc/systemd/system/cloud-final.service.wants/tvshell-cloud-init-off.service" ] ||
   { echo "tvshell-cloud-init-off must be wanted by cloud-final"; exit 1; }
 [ -e "$ROOT/usr/lib/systemd/system/cloud-final.service.d/tvshell-time.conf" ] ||
   { echo "cloud-final time wait missing"; exit 1; }

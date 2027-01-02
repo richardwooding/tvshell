@@ -1,5 +1,39 @@
 # Device image
 
+## The SD card image
+
+Every release includes `tvshell-<version>-arm64.img.xz`, built by
+`build-image.sh` on GitHub's arm64 runners (`.github/workflows/image.yml`):
+a pinned Raspberry Pi OS Lite (64-bit) base with `install.sh` run in a
+chroot. Alongside it, `tvshell-<version>-imager.json` (and the same file as
+`tvshell-imager.json`) is a Raspberry Pi Imager repository entry. Imager
+offers its settings (user, Wi-Fi, SSH, Raspberry Pi Connect) only for an
+image it knows from such an entry, so use it as a custom repository, as the
+main README describes. To build a test image without releasing, run the
+`image` workflow by hand with an empty tag: the image is kept as a workflow
+artifact for 7 days.
+
+### First boot
+
+cloud-init applies Imager's settings, then tvshell finishes the setup:
+
+- cloud-init's final stage waits (at most 90 s) for the clock to be set from
+  the network. The card starts at the image's build date, and apt rejects
+  Debian's signatures as not yet valid until the clock is right.
+- Raspberry Pi OS's user setup switches the boot to the console login.
+  `tvshell-cloud-init-off.service` (run after cloud-init's final stage) puts
+  the TV screen back, starts the kiosk, and turns cloud-init off.
+- Chromium's very first start can show a dead page instead of the home
+  screen. tvshelld loads the home screen again if it hasn't started 45 s
+  after the browser is ready.
+
+Measured on a Pi 4 from an SD card (0.2.18): the home screen about 2 min
+50 s after power-on on the first boot, then about 26 s on later boots.
+
+Raspberry Pi OS (trixie) asks for the user's password for `sudo`.
+
+## install.sh
+
 `install.sh` turns a fresh Raspberry Pi OS Lite (64-bit) into a tvshell box:
 packages, the `tvshell` .deb, the hostname and boot tuning. The `.deb` (built
 by GoReleaser from `files/` and `scripts/`) installs:
@@ -79,5 +113,5 @@ painted its first frame.
 
 ## Later
 
-An rpi-image-gen layer to produce flashable images directly, then a
-read-only root filesystem.
+A read-only root filesystem, and booting from a USB 3 SSD to cut Chromium's
+first start.

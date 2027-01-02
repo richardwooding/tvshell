@@ -80,7 +80,10 @@ jobs:
         run: |
           cd out
           sha256sum tvshell-*.img.xz >image-checksums.txt
-          gh release upload "$TAG" tvshell-*.img.xz tvshell-*-imager.json image-checksums.txt --clobber
+          # Also under a fixed name, so releases/latest/download/tvshell-imager.json
+          # always gives Raspberry Pi Imager the newest image.
+          cp tvshell-*-imager.json tvshell-imager.json
+          gh release upload "$TAG" tvshell-*.img.xz tvshell-*-imager.json tvshell-imager.json image-checksums.txt --clobber
 
       - name: Keep as an artifact
         if: inputs.tag == ''

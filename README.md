@@ -54,19 +54,43 @@ room:
 
 ## Install on a Raspberry Pi
 
-1. Flash **Raspberry Pi OS Lite (64-bit)** with Raspberry Pi Imager and set
-   up Wi-Fi/SSH in the imager.
-2. On the Pi:
-   ```sh
-   curl -fsSL https://raw.githubusercontent.com/richardwooding/tvshell/main/image/install.sh | sudo sh
-   sudo reboot
-   ```
-3. On a phone or laptop on the same network, open `http://tvshell.local/admin/`.
+Each release has an SD card image for a Raspberry Pi 4: Raspberry Pi OS Lite
+(64-bit) with tvshell installed.
 
-The installer adds Chromium, Widevine, cage and the `tvshell` package, sets
-the hostname to `tvshell`, and tunes the boot. Configuration lives in
-`/etc/tvshell/config.yaml` and state in `/var/lib/tvshell`.
-[image/README.md](image/README.md) covers boot tuning and how to measure it.
+1. In **Raspberry Pi Imager** (2.0 or later), open **App Options**, choose
+   **Edit** next to **Content Repository**, pick **Use custom URL** and enter:
+   ```
+   https://github.com/richardwooding/tvshell/releases/latest/download/tvshell-imager.json
+   ```
+2. Choose **Raspberry Pi 4** as the device, **tvshell** as the OS, and your
+   SD card.
+3. When Imager offers to customise the image, set a hostname, a user and
+   password, Wi-Fi, and SSH (ideally with your public key). Raspberry Pi
+   Connect works too.
+4. Put the card in the Pi, connect the TV (either HDMI port) and power on.
+
+The first boot takes two to three minutes: it applies Imager's settings and
+installs updates once, then shows the home screen. Later boots take about
+25 seconds. On a phone or laptop on the same network, open
+`http://<hostname>.local/admin/`.
+
+Imager can also write a downloaded `tvshell-<version>-arm64.img.xz`
+through **Use custom**, but it may not offer its settings for a file picked
+that way.
+
+**On an existing Raspberry Pi OS Lite (64-bit)** install, run the installer
+instead:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/richardwooding/tvshell/main/image/install.sh | sudo sh
+sudo reboot
+```
+
+It adds Chromium, Widevine, cage and the `tvshell` package, sets the
+hostname to `tvshell`, and tunes the boot. Either way, configuration lives
+in `/etc/tvshell/config.yaml` and state in `/var/lib/tvshell`.
+[image/README.md](image/README.md) covers the image, boot tuning and how to
+measure it.
 
 ## Remote, gamepad and keyboard
 

@@ -114,6 +114,12 @@ test.beforeAll(async () => {
       res.setHeader("Content-Type", "audio/x-scpls");
       res.end(`[playlist]\nNumberOfEntries=1\nFile1=${fakeURL}/radio.wav\nTitle1=E2E Radio\nVersion=2\n`);
     } else if (url === "/radio.wav") {
+      // Like SomaFM: a stream requested from another site's page is hotlinking.
+      if (req.headers.referer) {
+        res.statusCode = 403;
+        res.end("no hotlinking");
+        return;
+      }
       res.setHeader("Content-Type", "audio/wav");
       res.setHeader("icy-name", "E2E Radio stream");
       res.end(radioWAV);

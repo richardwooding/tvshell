@@ -2,6 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <!-- Don't tell other sites this page's address. Radio stations (SomaFM,
+         for one) refuse streams requested with a Referer from another site,
+         as hotlinking. Requests to tvshelld itself keep theirs. -->
+    <meta name="referrer" content="same-origin" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>tvshell</title>
     <!-- Paint the first frame in the splash's dark blue, before any script

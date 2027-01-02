@@ -1,27 +1,44 @@
 # tvshell
 
-A fast-booting TV home screen for single-board computers, starting with the
-Raspberry Pi 4.
+A TV home screen you control. tvshell turns a Raspberry Pi 4 into a home
+screen that shows what you choose, with widgets you pick and arrange from
+your phone: the weather, your calendar, headlines, photos, an aquarium.
+Writing your own widget takes an afternoon.
+
+> [!NOTE]
+> tvshell is **beta** software: it runs every day on a few TVs, but expect
+> rough edges. Please [report anything that goes wrong](https://github.com/richardwooding/tvshell/issues).
+
+**Website and guides: [richardwooding.github.io/tvshell](https://richardwooding.github.io/tvshell/)**
+(install, using the admin, the widget gallery, making your own widget).
 
 ![The tvshell home screen: a clock, the weather and a row of streaming apps](docs/images/home.png)
 
-- **Remote first.** Your TV's own remote drives everything over HDMI-CEC
-  (a pure-Go driver for the Linux CEC framework, with no libcec:
-  [richardwooding/cec](https://github.com/richardwooding/cec)). Game
-  controllers (USB or Bluetooth) and keyboards work too.
-- **Streaming apps.** YouTube (the TV interface), Netflix, Prime Video and
-  Disney+ run in Chromium with Widevine. Remote keys are translated for each
-  app. Untick the ones you don't use on the admin's **Apps** tab.
-- **Widgets.** Widgets live in their own GitHub repos and install from a
-  release. Each one runs in a sandboxed iframe and can only reach the hosts it
-  declares.
-- **Wallpapers.** Colour, picture, slideshow, H.264 video loop, or a live
-  GLSL shader. Live wallpapers pause while an app is showing.
+- **Widgets.** Everything on the screen is a widget you chose: weather,
+  forecast, calendar, news feeds, photo frame, world clocks, air quality, on
+  this day, an aquarium, a fireplace and
+  [more](https://richardwooding.github.io/tvshell/widgets/). Widgets live in
+  their own GitHub repos and install from a release. Each one runs in a
+  sandboxed iframe and can only reach the hosts it declares.
+- **Write your own.** A widget is a small web page. Start from
+  [the template](https://github.com/richardwooding/tvshell-widget-template),
+  tag a release, and install it by name. See
+  [Make your own widget](https://richardwooding.github.io/tvshell/widgets/make/).
 - **Edit from your phone or laptop.** Open `http://tvshell.local/admin/`,
   pair with a PIN shown on the TV, then drag widgets around. Reorder pages
   with the Move buttons or by dragging their tabs. The TV updates as soon
   as you save. Pages can turn by themselves when nobody is using the TV,
   like a photo frame.
+- **Wallpapers.** Colour, picture, slideshow, H.264 video loop, or a live
+  GLSL shader. Live wallpapers pause while an app is showing.
+- **Remote first.** Your TV's own remote drives everything over HDMI-CEC
+  (a pure-Go driver for the Linux CEC framework, with no libcec:
+  [richardwooding/cec](https://github.com/richardwooding/cec)). Game
+  controllers (USB or Bluetooth) and keyboards work too.
+- **Apps, as a bonus.** YouTube's TV interface works well. Netflix, Prime
+  Video and Disney+ open as their desktop sites with remote keys translated,
+  so your TV's own apps are usually better for those. Hide any you don't
+  use on the admin's **Apps** tab.
 
 ```
 TV remote ──CEC──┐

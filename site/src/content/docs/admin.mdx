@@ -1,0 +1,138 @@
+---
+title: Using the admin
+description: A tour of the admin page, where you arrange widgets, pages and wallpapers from your phone or computer.
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+The **admin** is a web page served by your TV box. You use it from a phone,
+tablet or computer on the same network to decide what the TV shows. Nothing
+on the TV changes until you press **Save to TV**, so you can experiment
+freely.
+
+Open `http://tvshell.local/admin/` (use the hostname you chose when
+[installing](/tvshell/install/)). It has six tabs: **Layout**,
+**Wallpaper**, **Widgets**, **Apps**, **Remote** and **Device**.
+
+## Pair your phone or computer
+
+The first time you open the admin in a browser, it asks you to pair, so
+that guests on your Wi-Fi can't rearrange your TV.
+
+<Steps>
+
+1. Click **Show PIN on the TV**. A six-digit PIN appears on the TV.
+2. Type it in and click **Pair**.
+
+</Steps>
+
+![The pairing page: Show PIN on the TV, a box for the PIN and a Pair button](../../assets/admin/pair.png)
+
+That browser stays paired. You can see and remove paired devices on the
+**Device** tab.
+
+## Layout: choose what's on each page
+
+This is where you'll spend most of your time. The dark area is a map of your
+TV screen, divided into a grid. Each blue box is a widget.
+
+![The Layout tab: page tabs Home, Today and Relax; a grid with Forecast, World clocks, On this day and Air quality; and the Forecast widget's size and settings on the right](../../assets/admin/layout.png)
+
+- **Add a widget:** click its name under **Add a widget** on the right. It's
+  placed in the first free space. Only installed widgets are listed; install
+  more on the [Widgets tab](#widgets-install-and-update-widgets).
+- **Move it:** drag the box. **Resize it:** drag its bottom-right corner, or
+  click one of the size buttons (such as **12×4**), which are the sizes the
+  widget is designed for.
+- **Change what it shows:** click a widget to select it. Its settings appear
+  on the right: the city for the weather, the feed address for headlines,
+  the calendar links for the calendar, and so on.
+- **Pages:** the tabs above the grid (**Home**, **Today**, **Relax** here)
+  are pages. **+ Page** adds one; **Rename**, **Move ◀ / ▶** and **Delete
+  page** work on the page that's selected. On the TV, the page buttons on
+  your remote (or RB / LB on a game controller) flick between pages.
+- **Turn pages by themselves when nobody is using the TV:** tick this to have
+  the TV cycle through your pages like a photo frame. Any button on the
+  remote stops it on the page that's showing.
+
+When you're happy, press **Save to TV**. **Discard changes** throws away
+everything since the last save.
+
+<Aside type="tip">
+  Keep a calm "ambient" page, say an aquarium and a slowly changing painting,
+  and tick "Turn pages by themselves". The TV becomes a nice thing to have on
+  in the background.
+</Aside>
+
+## Wallpaper: the background behind your widgets
+
+![The Wallpaper tab: the type is shader, with a background colour, a dim slider, and preset shaders Aurora, Plasma and Sunset gradient](../../assets/admin/wallpaper.png)
+
+Choose a **Type**:
+
+- **Colour:** one solid colour.
+- **Image:** one of your pictures. Upload pictures here; they're stored on
+  the TV box.
+- **Slideshow:** several pictures, changing every so often.
+- **Video:** a short looping video (H.264 MP4), such as rain on a window.
+- **Shader:** a gently moving generated background. Pick **Aurora**,
+  **Plasma** or **Sunset gradient**, or paste your own Shadertoy-style code.
+
+**Dim** darkens the wallpaper so widgets stay easy to read. Moving
+wallpapers pause while an app is showing.
+
+## Widgets: install and update widgets
+
+![The Widgets tab: a box to install a widget from GitHub, and a list of installed widgets with Check for update and Remove buttons](../../assets/admin/widgets.png)
+
+To install a widget, type its name and click **Install**. The name is the
+widget's GitHub repository, such as `richardwooding/tvshell-widget-aquarium`.
+Every widget in the [gallery](/tvshell/widgets/) shows the name to type. Add
+`@v1.2.0` to install a particular version.
+
+Installed widgets are listed below with their version. **Check for update**
+looks for a newer release and offers to install it. **Remove** uninstalls a
+widget; take it off your pages on the Layout tab first. A widget marked **interactive** can be selected on the TV with OK
+to use it (for example, to page through "On this day" entries), and Back
+leaves it.
+
+## Apps: the streaming tiles
+
+![The Apps tab: YouTube, Netflix, Disney+ and Prime Video, each with a Show on the TV checkbox](../../assets/admin/apps.png)
+
+Untick **Show on the TV** for any app you don't use, and it disappears from
+the apps row on the TV. Clicking an app's tile opens it on the TV right
+away. To take the apps row off a page altogether, remove the **Apps**
+widget on the Layout tab. See [Streaming apps](/tvshell/apps/) for what to
+expect from each.
+
+## Remote: see the TV and control it
+
+![The Remote tab: a screenshot of the TV's home screen next to on-screen remote buttons](../../assets/admin/remote.png)
+
+- **Screenshot** shows what's on the TV right now; **Live view** keeps it
+  updating about once a second. Handy for checking your layout without
+  walking to the TV.
+- The buttons work like your TV remote. Hold a button for a long press
+  (hold **Back** to go home). Your computer's keyboard works too: arrows,
+  Enter, Esc for Back, Page Up/Down for pages.
+- **Type on the TV** saves you pecking out passwords with arrow keys:
+  select a text box on the TV with the remote, then type (or paste) on your
+  phone and press **Send**.
+
+Netflix, Prime Video and Disney+ protect their video, so it shows as black
+in screenshots.
+
+## Device: updates, controllers and paired devices
+
+![The Device tab: hostname and version, Software update with Install updates automatically, Bluetooth controllers with Pair a controller, and the list of paired devices](../../assets/admin/device.png)
+
+- **Software update:** see whether a new version of tvshell is out and
+  install it. Tick **Install updates automatically** to update at night,
+  between 3 and 5, while the TV is off.
+- **Bluetooth controllers:** pair a PlayStation, Switch or Xbox controller
+  to use it without a cable. Click **Pair a controller**, put the controller
+  in pairing mode, then pick it from the list.
+- **Paired devices:** phones and computers that can use the admin. **Forget**
+  one you've lost or no longer use; it will need a new PIN to come back.
+  **Forget all devices** signs everyone out.

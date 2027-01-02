@@ -1,0 +1,151 @@
+---
+title: Install
+description: Put tvshell on a Raspberry Pi with Raspberry Pi Imager, then open the admin from your phone.
+---
+
+import { Steps, Aside, Tabs, TabItem } from "@astrojs/starlight/components";
+import { Image } from "astro:assets";
+import repo from "../../assets/install/imager-repository.png";
+import device from "../../assets/install/imager-device.png";
+import os from "../../assets/install/imager-os.png";
+
+Installing tvshell means writing it to a microSD card with **Raspberry Pi
+Imager**, the free tool from the makers of the Raspberry Pi, and putting the
+card in your Pi. It takes about ten minutes, most of it waiting for the
+card to be written.
+
+<Aside type="caution" title="Beta software">
+  tvshell works well on the TVs it's been tried on, but it's still beta. Keep
+  the card your Pi came with (if any) somewhere safe in case you want to go back.
+</Aside>
+
+## Write the SD card
+
+<Steps>
+
+1. **Get Raspberry Pi Imager** (version 2.0 or later) from
+   [raspberrypi.com/software](https://www.raspberrypi.com/software/) for
+   Windows, macOS or Linux, and open it.
+
+2. **Tell Imager where tvshell is.** Click **App Options**, then **Edit**
+   next to **Content Repository**. Choose **Use custom URL**, paste this
+   address, and click **Apply & Restart**:
+
+   ```
+   https://github.com/richardwooding/tvshell/releases/latest/download/tvshell-imager.json
+   ```
+
+   <Image src={repo} alt="Imager's Content Repository dialog with Use custom URL selected and the tvshell address entered" width={560} class="shot" />
+
+   This always points at the newest tvshell release. To go back to the
+   normal list of operating systems later, choose **Raspberry Pi (default)**.
+
+3. **Choose Raspberry Pi 4** as the device, then **tvshell** as the
+   operating system.
+
+   <Image src={device} alt="Imager's device step with Raspberry Pi 4 selected" width={420} class="shot" /> <Image src={os} alt="Imager's operating system step with tvshell selected" width={420} class="shot" />
+
+4. **Choose your microSD card.** Double-check it's the card, not another
+   disk: everything on it will be erased.
+
+5. **Customise it** when Imager asks. These settings matter:
+   - **Hostname:** a name for your TV box, such as `tvshell` or
+     `tvshell-lounge`. You'll use it to open the admin page. Give each box
+     its own name if you have more than one.
+   - **Username and password:** used if you ever log in to the Pi itself.
+   - **Wi-Fi:** your network name, password and country (skip this if
+     you'll use a network cable).
+   - **SSH** and **Raspberry Pi Connect** are optional, for remote access
+     if you like tinkering.
+
+6. **Write** the card, and wait for Imager to finish and check it.
+
+</Steps>
+
+## First start
+
+<Steps>
+
+1. Put the card in the Pi, connect it to the TV with the HDMI cable (either
+   of the Pi's two HDMI ports works), and plug in the power.
+
+2. Switch the TV to that HDMI input if it doesn't switch by itself.
+
+3. **Be patient the first time.** The very first start takes two to three
+   minutes: the Pi applies your settings, sets its clock from the internet,
+   and finishes installing. After that it starts in about 25 seconds, and
+   it usually stays on anyway, following the TV into standby.
+
+4. The home screen appears with a clock and the apps row. Now open the admin
+   to make it yours.
+
+</Steps>
+
+## Open the admin
+
+On a phone, tablet or computer connected to the **same network** as the
+TV, open a browser and go to:
+
+```
+http://tvshell.local/admin/
+```
+
+Use the hostname you chose in Imager instead of `tvshell`, so
+`http://tvshell-lounge.local/admin/` for a box called `tvshell-lounge`.
+Then [pair your browser with the TV](/tvshell/admin/#pair-your-phone-or-computer)
+and start adding widgets.
+
+<Aside type="tip">
+  If `.local` addresses don't open (some Android phones and older Windows
+  PCs don't support them), use the Pi's IP address instead, such as
+  `http://192.168.1.50/admin/`. Your router's list of connected devices shows it.
+</Aside>
+
+## Updates
+
+tvshell updates itself from the admin: **Device → Software update** shows
+when a new version is out, with what changed, and an **Install update**
+button. You can also tick **Install updates automatically** to have it
+update at night while the TV is off. If a new version doesn't start
+properly, the previous one is put back by itself.
+
+## Troubleshooting
+
+**The remote does nothing.** Turn on your TV's HDMI-CEC setting (Samsung:
+Anynet+, LG: SimpLink, Sony: Bravia Sync, Philips: EasyLink). On a Samsung,
+also remove the Pi from the TV's **Universal Remote** setup if it's listed.
+See [Remote and controllers](/tvshell/remote/).
+
+**It restarts by itself or feels sluggish.** This is nearly always the power
+supply. Use the official Raspberry Pi 4 supply (5 V, 3 A); phone chargers
+and USB ports on the TV usually can't keep up.
+
+**The picture is cut off at the edges.** Set the TV's picture size to
+**Screen Fit**, **Just Scan**, **Unscaled** or similar.
+
+**It's stuck on a grey or black screen after the first start.** Give it a
+full three minutes. If it's still stuck, unplug the power and plug it back
+in, then [open an issue](https://github.com/richardwooding/tvshell/issues)
+so it can be fixed.
+
+## Other ways to install
+
+<Tabs>
+  <TabItem label="Download the image">
+    Each [release](https://github.com/richardwooding/tvshell/releases) has
+    the card image, `tvshell-<version>-arm64.img.xz`. Imager can write it
+    with **Use custom**, but may then skip the customisation step, so you'd
+    have no Wi-Fi settings. The repository method above is easier.
+  </TabItem>
+  <TabItem label="On an existing Raspberry Pi OS">
+    On a Pi already running **Raspberry Pi OS Lite (64-bit)**, run:
+
+    ```sh
+    curl -fsSL https://raw.githubusercontent.com/richardwooding/tvshell/main/image/install.sh | sudo sh
+    sudo reboot
+    ```
+
+    This adds Chromium, cage and the `tvshell` package, sets the hostname to
+    `tvshell`, and tunes the boot.
+  </TabItem>
+</Tabs>

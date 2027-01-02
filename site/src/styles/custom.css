@@ -1,0 +1,59 @@
+:root {
+  --sl-color-accent-low: #10204a;
+  --sl-color-accent: #4f8cff;
+  --sl-color-accent-high: #c9dcff;
+}
+:root[data-theme="light"] {
+  --sl-color-accent-low: #dbe7ff;
+  --sl-color-accent: #2f6fe6;
+  --sl-color-accent-high: #0f2f6b;
+}
+.beta-badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--sl-color-accent);
+  color: var(--sl-color-accent-high);
+  background: var(--sl-color-accent-low);
+  white-space: nowrap;
+}
+/* Screenshots: a soft frame so light admin shots stand out on the page */
+.sl-markdown-content img.shot {
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.5rem;
+}
+.widget-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+.widget-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: var(--sl-color-black);
+}
+.sl-markdown-content .widget-card :is(img, p, h3) { margin: 0; }
+.widget-card .pic {
+  aspect-ratio: 16 / 9;
+  background: #0b1020;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.widget-card .pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.widget-card .body { padding: 0.8rem 1rem 1rem; display: flex; flex-direction: column; gap: 0.35rem; flex: 1; }
+.widget-card h3 { font-size: 1.05rem; }
+.widget-card .desc { color: var(--sl-color-gray-2); font-size: 0.9rem; }
+.widget-card code { font-size: 0.75rem; overflow-wrap: anywhere; }
+.widget-card .links { margin-top: auto; font-size: 0.85rem; }

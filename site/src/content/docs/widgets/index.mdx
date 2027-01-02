@@ -1,0 +1,43 @@
+---
+title: Widget gallery
+description: Ready-made widgets for tvshell, and how to install them.
+tableOfContents:
+  maxHeadingLevel: 2
+---
+
+import WidgetGallery from "../../../components/WidgetGallery.astro";
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+Widgets are the heart of tvshell: each one is a tile that shows one thing.
+These fourteen are ready to install, each from its own GitHub repository.
+Mix and match them across as many pages as you like.
+
+## Installing a widget
+
+<Steps>
+
+1. Open the admin and go to the **Widgets** tab.
+2. Type the widget's name, shown on its card below (for example
+   `richardwooding/tvshell-widget-weather`), and click **Install**.
+3. On the **Layout** tab, click the widget under **Add a widget**, move it
+   where you want it, fill in its settings, and press **Save to TV**.
+
+</Steps>
+
+See [Using the admin](/tvshell/admin/#widgets-install-and-update-widgets)
+for more.
+
+<WidgetGallery />
+
+## Don't see what you want?
+
+[Make it yourself](/tvshell/widgets/make/). A widget is a small web page,
+and the template gets you from idea to TV in an afternoon. Widgets anyone
+publishes on GitHub install the same way as these.
+
+<Aside>
+  Widgets run in a locked-down sandbox: each can only reach the websites its
+  manifest lists, and can't see your other widgets, your TV's settings or
+  anything else on your network. Each widget's `tvshell-widget.json` lists the
+  sites it uses.
+</Aside>

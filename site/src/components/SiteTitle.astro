@@ -1,0 +1,16 @@
+---
+import Default from "@astrojs/starlight/components/SiteTitle.astro";
+---
+
+<div class="title-with-badge">
+  <Default><slot /></Default>
+  <span class="beta-badge" title="tvshell is beta software">Beta</span>
+</div>
+
+<style>
+  .title-with-badge {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+</style>

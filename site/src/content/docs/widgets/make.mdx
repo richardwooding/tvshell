@@ -1,0 +1,105 @@
+---
+title: Make your own widget
+description: Build a tvshell widget from the template, publish it on GitHub and put it on your TV.
+---
+
+import { Steps, Aside, FileTree } from "@astrojs/starlight/components";
+
+If you can write a little HTML and JavaScript, you can make a tvshell
+widget. A widget is a **small web page** that draws itself into a tile.
+It lives in its **own GitHub repository**, and a tagged release is all it
+takes to install it on any tvshell TV. Every widget in the
+[gallery](/tvshell/widgets/) was made this way.
+
+## What you need
+
+- A GitHub account.
+- [Node.js](https://nodejs.org/) 24 or later on your computer.
+- A tvshell TV to install it on (or just the preview page while you build).
+
+## From template to TV
+
+<Steps>
+
+1. **Create your repository from the template.** Open
+   [tvshell-widget-template](https://github.com/richardwooding/tvshell-widget-template)
+   and click **Use this template → Create a new repository**. Clone it to
+   your computer and run `npm install`.
+
+   <FileTree>
+   - tvshell-widget.json the manifest: name, sizes, settings, allowed sites
+   - src
+     - index.ts your widget
+   - vite.config.ts
+   - package.json
+   - .github/workflows/release.yml builds and publishes releases
+   </FileTree>
+
+2. **Name it.** In `tvshell-widget.json`, change `id` (for example
+   `io.github.your-name.my-widget`), `name`, `author` and `homepage`.
+
+3. **Write it.** The template shows the current temperature. Replace it with
+   your own idea. The smallest possible widget looks like this:
+
+   ```ts title="src/index.ts"
+   import { defineWidget } from "@richardwooding/tvshell-widget-sdk";
+
+   export default defineWidget({
+     mount(root, ctx) {
+       const render = () => (root.textContent = `Hello, ${ctx.settings.name ?? "world"}!`);
+       render();
+       return ctx.onSettings(render); // runs again when settings are saved
+     },
+   });
+   ```
+
+   Add any settings you want people to fill in to `settings` in the
+   manifest, and the admin builds a form for them automatically.
+
+4. **Fetch data, if you need it.** Use `ctx.fetch(url)` instead of `fetch`,
+   and list every website you call in `permissions.hosts` in the manifest.
+   Anything not listed is blocked.
+
+5. **Build it:** `npm run pack` produces `widget.zip` and its checksum.
+
+6. **Release it.** Bump `version` in `tvshell-widget.json`, commit, then tag
+   and push:
+
+   ```sh
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+   The release workflow builds the widget and attaches `widget.zip` and
+   `widget.zip.sha256` to a GitHub release.
+
+7. **Install it on your TV.** In the admin's **Widgets** tab, enter
+   `your-name/your-repo` and click **Install**. Add it to a page on the
+   **Layout** tab and save.
+
+</Steps>
+
+## Tips for a widget that looks good on a TV
+
+- **Size everything with container units** (`cqh`, `cqw`, `cqmin`) rather
+  than pixels, so your widget scales with the tile it's given.
+- **Leave the background transparent.** tvshell draws a rounded card behind
+  every widget, and uses your theme's colours through CSS variables such as
+  `--tv-text`, `--tv-muted` and `--tv-accent`.
+- **Think big and readable.** People look at TVs from across the room. Fewer
+  things, larger text.
+- **Declare the sizes it works at** in `sizes` (in grid cells; the screen is
+  24 × 14). The admin offers them as one-click buttons.
+- **Pause when hidden.** `ctx.onVisibility` tells you when your widget's page
+  is turned away; stop timers and animations then.
+- **Add a preview page** so you can see every size in a browser without a
+  TV. The published widgets each have one in `preview/` to copy.
+
+<Aside type="tip">
+  Published something? Tell people about it in the
+  [tvshell issues](https://github.com/richardwooding/tvshell/issues),
+  and it can be added to the gallery.
+</Aside>
+
+The [widget reference](/tvshell/widgets/reference/) covers the manifest,
+the SDK and the sandbox rules in full.

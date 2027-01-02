@@ -1,0 +1,40 @@
+---
+import { Image } from "astro:assets";
+import { widgets, type Widget } from "../data/widgets";
+
+const order: Widget["category"][] = ["Everyday", "Personal", "Calm and ambient", "For guests"];
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+{
+  order.map((cat) => (
+    <>
+      <h2 id={cat.toLowerCase().replace(/\W+/g, "-")}>{cat}</h2>
+      <div class="widget-grid">
+        {widgets
+          .filter((w) => w.category === cat)
+          .map((w) => (
+            <article class="widget-card">
+              <div class="pic">
+                {w.animated ? (
+                  <img src={base + w.animated} alt={`The ${w.name} widget, animated`} loading="lazy" />
+                ) : w.image ? (
+                  <Image src={w.image} alt={`The ${w.name} widget on a TV`} widths={[480, 960]} sizes="(max-width: 50rem) 100vw, 24rem" />
+                ) : null}
+              </div>
+              <div class="body">
+                <h3>{w.name}</h3>
+                <p class="desc">{w.description}</p>
+                <p>
+                  <code>{w.repo.split("/")[0]}/<wbr />{w.repo.split("/")[1]}</code>
+                </p>
+                <p class="links">
+                  <a href={`https://github.com/${w.repo}`}>Source and settings →</a>
+                </p>
+              </div>
+            </article>
+          ))}
+      </div>
+    </>
+  ))
+}

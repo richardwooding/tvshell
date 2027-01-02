@@ -1,0 +1,80 @@
+---
+title: tvshell
+description: A TV home screen you control. Widgets, pages and wallpapers on a Raspberry Pi, driven by your TV's own remote.
+template: splash
+hero:
+  title: Your TV's home screen, on your terms
+  tagline: >-
+    tvshell turns a Raspberry Pi into a home screen for your TV that shows what
+    you choose: the weather, your calendar, the news you read, family photos, a
+    crackling fire. No ads, no "recommended for you" rows. Just widgets you pick
+    and arrange from your phone.
+  image:
+    file: ../../assets/tv/today.jpg
+    alt: A TV showing tvshell with a weather forecast, world clocks, today in history and air quality
+  actions:
+    - text: Install it
+      link: install/
+      icon: right-arrow
+    - text: Browse widgets
+      link: widgets/
+      icon: puzzle
+      variant: secondary
+    - text: GitHub
+      link: https://github.com/richardwooding/tvshell
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid, Aside, LinkCard } from "@astrojs/starlight/components";
+
+<Aside type="caution" title="tvshell is in beta">
+  It's used every day on a couple of TVs, but expect rough edges. If something
+  breaks or confuses you, please [open an issue](https://github.com/richardwooding/tvshell/issues).
+</Aside>
+
+## Why tvshell?
+
+Most TV home screens are built to sell you something: the channel that paid
+for the top row, the show the algorithm wants you to watch next. tvshell
+starts from the other end. **You decide what your TV shows**, and widgets are
+how you do it.
+
+<CardGrid>
+  <Card title="Your screen, your widgets" icon="puzzle">
+    Pick from ready-made widgets (weather, calendar, news headlines, photo
+    frame, world clocks, an aquarium, a fireplace) and arrange them on pages,
+    like a photo frame that's actually useful.
+  </Card>
+  <Card title="Make your own in an afternoon" icon="pencil">
+    A widget is a small web page. Start from the template, write a little
+    TypeScript, tag a release on GitHub, and install it on your TV by name.
+  </Card>
+  <Card title="Arrange it from your phone" icon="laptop">
+    Open the admin page in any browser on your home network. Drag widgets
+    around, add pages, change the wallpaper, and the TV updates when you save.
+  </Card>
+  <Card title="Your TV remote just works" icon="rocket">
+    The remote you already have drives everything over HDMI-CEC. Game
+    controllers and keyboards work too. Turn the TV on and tvshell is there.
+  </Card>
+</CardGrid>
+
+## Pages for every mood
+
+Use as many pages as you like and flick between them with the remote, or
+let them turn by themselves when nobody's using the TV.
+
+![A tvshell page with an animated aquarium and a painting from the Cleveland Museum of Art](../../assets/tv/relax.jpg)
+
+And yes, there's a **YouTube** tile (it's the real TV version of YouTube,
+and it works well with the remote). tvshell can open Netflix, Prime Video
+and Disney+ too, but your TV's own apps are usually better for those. See
+[Streaming apps](apps/) for the honest version.
+
+<CardGrid>
+  <LinkCard title="What is tvshell?" href="intro/" description="What you need and what to expect." />
+  <LinkCard title="Install" href="install/" description="Flash an SD card with Raspberry Pi Imager: about 10 minutes." />
+  <LinkCard title="Widget gallery" href="widgets/" description="Fourteen widgets ready to install." />
+  <LinkCard title="Make your own widget" href="widgets/make/" description="From the template to your TV." />
+</CardGrid>
